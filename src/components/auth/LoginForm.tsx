@@ -156,13 +156,21 @@ navigate(restoredPath, { replace: true });
     }
     // A mail service outage or access-policy denial is not a wrong password.
     if (!message.includes("[HTTP 401]")) {
-      toast.error(message || "Unable to sign in");
+      const friendlyMessage =
+        /email delivery|verification code|\[HTTP 503\]/i.test(message)
+          ? "We couldn't send your verification code. Please try again later or contact support."
+          : /\[HTTP 429\]/.test(message)
+            ? "Too many requests. Please try again in a few minutes."
+            : /\[HTTP 403\]/.test(message)
+              ? "Your account cannot sign in right now. Please contact your administrator."
+              : "Unable to sign in right now. Please try again later.";
+      toast.error("Sign-in unsuccessful", { description: friendlyMessage });
       return;
     }
     const result = recordFailedAttempt(data.email);
 
     if (result.locked) {
-      setLockoutInfo({ locked: true, remainingMs: 0* 5 * 1000 });
+      setLockoutInfo({ locked: true, remainingMs: 5 * 60 * 1000 });
       toast.error("Too many failed attempts. Account locked for 5 minutes.");
     } else {
       setAttemptsWarning(
@@ -170,7 +178,7 @@ navigate(restoredPath, { replace: true });
           result.attemptsRemaining !== 1 ? "s" : ""
         } remaining before lockout`
       );
-      toast.error(err.message || "Invalid credentials");
+      toast.error("Incorrect email or password. Please try again.");
     }
   } finally {
     setIsSubmitting(false);
