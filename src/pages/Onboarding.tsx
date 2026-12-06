@@ -70,6 +70,7 @@ export default function Onboarding() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const token = params.get("token")?.trim() ?? null;
+  const managedInvitation = token?.startsWith("mi_") ?? false;
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -247,7 +248,7 @@ export default function Onboarding() {
               </p>
             )}
             <p className="text-xs text-muted-foreground">
-              Watch your email for a password-setup link after approval. Do not attempt to move in until final clearance is confirmed.
+              {managedInvitation?"Contact your inviter for a new private link. Do not share it publicly.":"Watch your email for a password-setup link after approval."} Do not attempt to move in until final clearance is confirmed.
             </p>
             <Button onClick={() => navigate("/auth")} className="w-full">
               Go to Login
@@ -270,6 +271,7 @@ export default function Onboarding() {
                 ? "Your tenant application and documents have been submitted for landlord review. The unit remains reserved while approvals and initial payments are completed. You may move in only after the landlord confirms final clearance."
                 : "Your account is awaiting approval."}
             </p>
+            {managedInvitation && <p className="text-sm">After approval, your administrator will privately provide an activation credential. No password setup email is sent.</p>}
             <Button onClick={() => navigate("/auth")} className="w-full">
               Go to Login
             </Button>
@@ -367,7 +369,7 @@ export default function Onboarding() {
               <AlertTriangle className="h-4 w-4 text-warning" />
               <p className="text-xs">
                 {invite?.role === "TENANT"
-                    ? "Your application needs landlord approval. Approved applicants receive a separate password-setup email. Signing a lease or paying a deposit does not authorize move-in."
+                    ? (managedInvitation?"Your application needs landlord approval. Your administrator will privately provide an activation credential after lease approval.":"Your application needs landlord approval. Approved applicants receive a separate password-setup email.")+" Signing a lease or paying a deposit does not authorize move-in."
                     : "Account activation requires approval."}
               </p>
             </div>

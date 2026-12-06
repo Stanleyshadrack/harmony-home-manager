@@ -34,6 +34,7 @@ export type InviteSummary = {
   role: InviteUserPayload["role"];
   expiresAt: string | null;
   status: "PENDING" | "EXPIRED" | "REVOKED";
+  managed?: boolean;
 };
 
 type ApiSuccess = { status: number; message: string; timestamp: string };
@@ -57,5 +58,22 @@ export const invitationApi = {
   }),
   revoke: (id: number) => apiRequest<null, ApiSuccess>({
     path: `/api/auth/invitations/${id}`, method: "DELETE",
+  }),
+};
+
+export type ManagedInvitationPayload = {
+  role: "EMPLOYEE" | "TENANT";
+  apartmentIds: number[];
+  landlordId: number;
+  unitId?: number | null;
+};
+export type PrivateInvitation = { email: string; onboardingUrl: string; expiresAt: string };
+export const managedInvitationApi = {
+  available: () => apiRequest<never,{enabled:boolean}>({path:"/api/auth/invite/managed/available",method:"GET"}),
+  create: (body:ManagedInvitationPayload) => apiRequest<ManagedInvitationPayload,PrivateInvitation>({
+    path:"/api/auth/invite/managed",method:"POST",body,retry:false,
+  }),
+  reissue: (id:number) => apiRequest<never,PrivateInvitation>({
+    path:`/api/auth/invitations/${id}/managed-reissue`,method:"POST",retry:false,
   }),
 };

@@ -9,7 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Loader2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import type { UserRole } from "@/contexts/AuthContext";
-import { inviteUserService, invitationApi, type InviteOptions, type InviteSummary, type InviteUserPayload } from "@/api/service/invite.user.service.api";
+import { inviteUserService, invitationApi, type InviteOptions, type InviteSummary, type InviteUserPayload, managedInvitationApi, type PrivateInvitation } from "@/api/service/invite.user.service.api";
+import { listIdentityScopes, type IdentityScope } from "@/lib/identityPool";
 
 type Role = InviteUserPayload["role"];
 
@@ -22,6 +23,15 @@ interface Props {
 
 export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole }: Props) {
   const [email, setEmail] = useState("");
+  const [method,setMethod] = useState<"EMAIL"|"MANAGED">("EMAIL");
+  const [managedAvailable,setManagedAvailable] = useState(false);
+  const [scopes,setScopes] = useState<IdentityScope[]>([]);
+  const [landlordId,setLandlordId] = useState<number|null>(null);
+  const [privateInvite,setPrivateInvite] = useState<PrivateInvitation|null>(null);
+  const managed = method==="MANAGED";
+  const managedFlag = process.env.NEXT_PUBLIC_IAM_MANAGED_INVITATIONS_ENABLED==="true"
+    && process.env.NEXT_PUBLIC_IAM_POOL_ENABLED==="true"
+    && process.env.NEXT_PUBLIC_IAM_MANAGED_AUTH_ENABLED==="true";
   const [role, setRole] = useState<Role>("TENANT");
   const [propertyIds, setPropertyIds] = useState<number[]>([]);
   const [unitId, setUnitId] = useState<number | null>(null);
@@ -39,6 +49,17 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
       ]);
       setOptions(available);
       setInvitations(existing);
+      if(managedFlag) {
+        try {
+          const capability=await managedInvitationApi.available();
+          const allowed=capability.enabled?await listIdentityScopes():[];
+          setScopes(allowed);
+          setManagedAvailable(capability.enabled && allowed.length>0);
+        } catch {
+          setManagedAvailable(false);
+          setScopes([]);
+        }
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to load invitation options");
     } finally {
@@ -50,10 +71,17 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
     if (open) {
       setRole(initialRole ?? "TENANT");
       setEmail("");
+      setMethod("EMAIL");
+      setPrivateInvite(null);
+      setLandlordId(null);
+      setManagedAvailable(false);
+      setScopes([]);
       setCompanyId(null);
       setPropertyIds([]);
       setUnitId(null);
       void refresh();
+    } else {
+      setPrivateInvite(null);
     }
   }, [open, initialRole, inviterRole]);
 
@@ -63,7 +91,9 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
   const effectiveCompanyId = inviterRole === "landlord" && role === "LANDLORD"
     ? ownCompanyId : companyId;
 
+  const selectedScope=scopes.find(scope=>scope.landlordId===landlordId);
   const properties = options.properties.filter(p =>
+    managed ? selectedScope!==undefined && p.companyId===selectedScope.companyId :
     role !== "LANDLORD" || effectiveCompanyId === null || p.companyId === effectiveCompanyId
   );
 
@@ -71,6 +101,7 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
 
   function selectRole(next: Role) {
     setRole(next);
+    if(next==="LANDLORD")setMethod("EMAIL");
     setPropertyIds([]);
     setUnitId(null);
     setCompanyId(null);
@@ -88,7 +119,7 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!email.trim() || !/^\S+@\S+\.\S+$/.test(email.trim())) {
+    if (!managed && (!email.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()))) {
       toast.error("Enter a valid email address");
       return;
     }
@@ -105,8 +136,18 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
       return;
     }
 
+    if(managed && (!managedAvailable||!landlordId||role==="LANDLORD")){
+      toast.error("Choose an authorized landlord for the managed identity");
+      return;
+    }
     setWorking(true);
+    setPrivateInvite(null);
     try {
+      if(managed && role!=="LANDLORD" && landlordId!==null) {
+        const result=await managedInvitationApi.create({role,landlordId,apartmentIds:propertyIds,unitId:role==="TENANT"?unitId:undefined});
+        setPrivateInvite(result);
+        toast.success("Private invitation created; no email was sent");
+      } else {
       await inviteUserService({
         email: email.trim(),
         role,
@@ -115,6 +156,7 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
         unitId: role === "TENANT" ? unitId : undefined,
       });
       toast.success("Invitation accepted by email service");
+      }
       setEmail("");
       setPropertyIds([]);
       setUnitId(null);
@@ -129,9 +171,16 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
   async function action(invitation: InviteSummary, task: "resend" | "revoke") {
     setWorking(true);
     try {
-      if (task === "resend") await invitationApi.resend(invitation.id);
-      else await invitationApi.revoke(invitation.id);
-      toast.success(task === "resend" ? "Invitation resent" : "Invitation revoked");
+      setPrivateInvite(null);
+      if (task === "resend" && invitation.managed) {
+        const result=await managedInvitationApi.reissue(invitation.id);
+        setPrivateInvite(result);
+        toast.success("New private link issued; the old link is invalid");
+      } else {
+        if (task === "resend") await invitationApi.resend(invitation.id);
+        else await invitationApi.revoke(invitation.id);
+        toast.success(task === "resend" ? "Invitation resent" : "Invitation revoked");
+      }
       await refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not update invitation");
@@ -153,12 +202,48 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
           <DialogDescription>Invitations expire after 48 hours. Landlords may invite colleagues into their company, employees for assigned properties and tenants for vacant units.</DialogDescription>
         </DialogHeader>
         {loading && <p className="text-sm text-muted-foreground">Loading available properties and invitations…</p>}
+        {privateInvite && (
+          <div className="space-y-2 rounded-md border p-3" role="status">
+            <h3 className="font-semibold">Private onboarding invitation</h3>
+            <p className="text-sm break-all">System identity: {privateInvite.email}</p>
+            <p className="text-xs text-muted-foreground">Verify the recipient in person or through a trusted private channel before sharing. This link is a credential. It expires {new Date(privateInvite.expiresAt).toLocaleString()}.</p>
+            <Input readOnly aria-label="Private onboarding link" value={privateInvite.onboardingUrl} onFocus={e=>e.currentTarget.select()} />
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={async()=>{try{await navigator.clipboard.writeText(privateInvite.onboardingUrl);toast.success("Private link copied");}catch{toast.error("Select and copy the link manually");}}}>Copy private link</Button>
+              <Button type="button" variant="outline" onClick={()=>setPrivateInvite(null)}>Hide link</Button>
+            </div>
+            <p className="text-xs text-muted-foreground">After onboarding and approval, issue a separate activation credential from Identity Management. For tenants, approve the documents and lease first.</p>
+          </div>
+        )}
         <form className="space-y-4" onSubmit={submit}>
-          <div className="space-y-1">
+          {managedAvailable && role!=="LANDLORD" && (
+            <div className="space-y-2">
+              <Label>Invitation method</Label>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label className="flex items-start gap-2 rounded-md border p-3 text-sm cursor-pointer">
+                  <input type="radio" name="invitation-method" checked={!managed} disabled={working} onChange={()=>{setMethod("EMAIL");setPropertyIds([]);setUnitId(null);}} />
+                  <span><strong>Personal email</strong><span className="block text-xs text-muted-foreground">Email invitation and email OTP.</span></span>
+                </label>
+                <label className="flex items-start gap-2 rounded-md border p-3 text-sm cursor-pointer">
+                  <input type="radio" name="invitation-method" checked={managed} disabled={working} onChange={()=>{setMethod("MANAGED");setEmail("");setLandlordId(scopes.length===1?scopes[0].landlordId:null);setPropertyIds([]);setUnitId(null);}} />
+                  <span><strong>System-managed identity</strong><span className="block text-xs text-muted-foreground">No personal email. Private onboarding and authenticator activation.</span></span>
+                </label>
+              </div>
+            </div>
+          )}
+          {!managed && <div className="space-y-1">
             <Label htmlFor="invite-email">Email address</Label>
             <Input id="invite-email" type="email" required value={email}
               onChange={e => setEmail(e.target.value)} />
-          </div>
+          </div>}
+          {managed && <div className="space-y-1">
+            <Label>Landlord scope</Label>
+            <Select value={landlordId===null?"":String(landlordId)} onValueChange={value=>{setLandlordId(Number(value));setPropertyIds([]);setUnitId(null);}}>
+              <SelectTrigger><SelectValue placeholder="Select landlord" /></SelectTrigger>
+              <SelectContent>{scopes.map(scope=><SelectItem key={scope.landlordId} value={String(scope.landlordId)}>{scope.label}</SelectItem>)}</SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">Choose properties belonging to this landlord. The system allocates the next available identity when you create the invitation.</p>
+          </div>}
           <div className="space-y-1">
             <Label>User role</Label>
             <Select value={role} onValueChange={value => selectRole(value as Role)}>
@@ -227,9 +312,9 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
-            <Button type="submit" disabled={working || loading || (role === "LANDLORD" ? effectiveCompanyId === null : !propertyIds.length || (role === "TENANT" && !unitId))}>
+            <Button type="submit" disabled={working || loading || (managed && (!managedAvailable || !landlordId)) || (role === "LANDLORD" ? effectiveCompanyId === null : !propertyIds.length || (role === "TENANT" && !unitId))}>
               {working ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <UserPlus className="h-4 w-4 mr-2" />}
-              Send invitation
+              {managed?"Create private invitation":"Send invitation"}
             </Button>
           </DialogFooter>
         </form>
@@ -243,8 +328,8 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
                 <div className="text-muted-foreground">{inv.role} · {inv.status}</div>
               </div>
               <div className="flex gap-2">
-                <Button size="sm" variant="outline" disabled={working} onClick={() => action(inv, "resend")}>Resend</Button>
-                {inv.status !== "REVOKED" && <Button size="sm" variant="destructive" disabled={working}
+                <Button size="sm" variant="outline" disabled={working || (inv.managed&&!managedAvailable)} onClick={() => action(inv, "resend")}>{inv.managed?"Reissue private link":"Resend"}</Button>
+                {inv.status !== "REVOKED" && <Button size="sm" variant="destructive" disabled={working || (inv.managed&&!managedAvailable)}
                   onClick={() => action(inv, "revoke")}>Revoke</Button>}
               </div>
             </div>
