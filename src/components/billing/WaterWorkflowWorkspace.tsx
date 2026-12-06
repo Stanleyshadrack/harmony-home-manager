@@ -14,6 +14,7 @@ import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription,DialogFo
 import {Textarea} from '@/components/ui/textarea';
 import {Droplets,ClipboardCheck,RefreshCw,Settings2,AlertTriangle,Loader2} from 'lucide-react';
 import {toast} from 'sonner';
+import {SpecialWaterReadingDialog} from '@/components/billing/SpecialWaterReadingDialog';
 const money=(value:number)=>new Intl.NumberFormat('en-KE',{style:'currency',currency:'KES'}).format(value);
 const number=(value:number)=>new Intl.NumberFormat('en-KE',{maximumFractionDigits:4}).format(value);
 const statusText:Record<string,string>={PENDING:'Awaiting landlord approval',PENDING_VALIDATION:'Awaiting landlord approval',PENDING_APPROVAL:'Awaiting landlord approval',APPROVED:'Finally approved',REJECTED:'Returned for correction',RETURNED_FOR_CORRECTION:'Returned for correction',BILLED:'Billed',SUBMITTED:'Submitted',MISSING:'Awaiting current reading',RETURNED:'Returned'};
@@ -37,6 +38,7 @@ export function WaterWorkflowWorkspace(){
  const [confirmation,setConfirmation]=useState<{action:Decision;ids:number[]}|null>(null);
  const [reason,setReason]=useState('');
  const [settings,setSettings]=useState(false);
+ const [specialOpen,setSpecialOpen]=useState(false);
  const [tariffPeriod,setTariffPeriod]=useState('');
  const [rate,setRate]=useState('');
  const [readingDay,setReadingDay]=useState('');
@@ -45,8 +47,8 @@ export function WaterWorkflowWorkspace(){
  const inputRefs=useRef<Record<number,HTMLInputElement|null>>({});
  const scope=data?.scope;
  const draftKey=(m:MeterRow)=>`${user?.id}:${propertyId}:${data?.period}:${m.meterId}:${m.returnedId??'new'}`;
- useEffect(()=>{setDrafts({});setSelected([]);setConfirmation(null);setSettings(false);},[user?.id]);
- useEffect(()=>{setSelected([]);setSearch('');setConfirmation(null);setSettings(false);},[propertyId]);
+ useEffect(()=>{setDrafts({});setSelected([]);setConfirmation(null);setSettings(false);setSpecialOpen(false);},[user?.id]);
+ useEffect(()=>{setSelected([]);setSearch('');setConfirmation(null);setSettings(false);setSpecialOpen(false);},[propertyId]);
  useEffect(()=>{if(scope){setTab(scope.capture?'capture':scope.validate||scope.approve?'review':'history');}},[scope?.id,scope?.capture,scope?.validate,scope?.approve]);
  const meterRows=(data?.meters??[]).filter(m=>[m.unitNumber,m.meterName].some(s=>s.toLowerCase().includes(search.toLowerCase())));
  const ready=(data?.meters??[]).filter(m=>editable(m)&&valid(drafts[draftKey(m)],m.previousReading));
@@ -131,6 +133,7 @@ export function WaterWorkflowWorkspace(){
    </div>
    {!scope.capture&&!scope.validate&&!scope.approve&&!scope.configure&&<p className="rounded-md border p-3 text-sm text-muted-foreground">Read-only access. Ask your landlord to grant capture or validation permission if needed.</p>}
    <div className="flex flex-wrap gap-2" aria-label="Water workspace view">
+    {scope.capture&&<Button variant="outline" disabled={busy} onClick={()=>setSpecialOpen(true)}>Special reading</Button>}
     {scope.capture&&<Button variant={tab==='capture'?'default':'outline'} onClick={()=>{setTab('capture');setSelected([]);setSearch('');}}><Droplets className="h-4 w-4 mr-2"/>Capture readings</Button>}
     {(scope.validate||scope.approve)&&<Button variant={tab==='review'?'default':'outline'} onClick={()=>{setTab('review');setSelected([]);setSearch('');}}><ClipboardCheck className="h-4 w-4 mr-2"/>{scope.approve?'Final approval':'Validate readings'}</Button>}
     <Button variant={tab==='history'?'default':'outline'} onClick={()=>{setTab('history');setSelected([]);setSearch('');}}>Reading history</Button>
@@ -170,13 +173,17 @@ export function WaterWorkflowWorkspace(){
       {(scope.validate||scope.approve)&&<Button size="sm" variant="outline" disabled={!canReturn||busy||selected.length>200} onClick={()=>openDecision('RETURN',selected)}>Return selected</Button>}
      </div>}
      {rows.map(r=>{const w=r.reading;const state=status(r);return <div key={w.id} className="rounded-lg border p-3 space-y-2">
-      <div className="flex flex-wrap gap-2 items-start justify-between"><div className="flex gap-2 items-start">{tab==='review'&&(r.canValidate||r.canApprove||r.canReturn)&&<Checkbox aria-label={'Select unit '+w.unitNumber} checked={selected.includes(w.id)} onCheckedChange={v=>toggle(w.id,v===true)}/>}<div><p className="font-semibold">Unit {w.unitNumber} · {w.tenantName}</p><p className="text-xs text-muted-foreground">{w.billingPeriod} · captured by {w.recordedBy}</p></div></div><div className="flex flex-wrap gap-1 justify-end"><Badge variant="outline">{statusText[state]??state}</Badge>{w.validationOutcome==='ISSUE_REPORTED'?<Badge variant="outline" className="text-destructive">Discrepancy reported</Badge>:w.validatedAt?<Badge variant="outline">Employee validated</Badge>:(w.status==='PENDING'||(w.status==='APPROVED'&&w.approvedByUserId!=null))?<Badge variant="outline" className="text-warning">Awaiting employee validation</Badge>:null}</div></div>
+      <div className="flex flex-wrap gap-2 items-start justify-between"><div className="flex gap-2 items-start">{tab==='review'&&(r.canValidate||r.canApprove||r.canReturn)&&<Checkbox aria-label={'Select unit '+w.unitNumber} checked={selected.includes(w.id)} onCheckedChange={v=>toggle(w.id,v===true)}/>}<div><p className="font-semibold">Unit {w.unitNumber} · {w.tenantName}</p><p className="text-xs text-muted-foreground">{w.billingPeriod} · {w.readingKind==='REPLACEMENT'?'Meter replacement':w.readingKind==='MOVE_IN'?'Move-in opening':w.readingKind==='MOVE_OUT'?'Move-out closing':'Monthly reading'} · captured by {w.recordedBy}</p></div></div><div className="flex flex-wrap gap-1 justify-end"><Badge variant="outline">{statusText[state]??state}</Badge>{w.validationOutcome==='ISSUE_REPORTED'?<Badge variant="outline" className="text-destructive">Discrepancy reported</Badge>:w.validatedAt?<Badge variant="outline">Employee validated</Badge>:(w.status==='PENDING'||(w.status==='APPROVED'&&w.approvedByUserId!=null))?<Badge variant="outline" className="text-warning">Awaiting employee validation</Badge>:null}</div></div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">{[['Previous',number(w.previousReading)],['Current',number(w.currentReading)],['Usage',number(w.consumption)+' m³'],['Water charge',money(w.amount)]].map(([label,value])=><div key={label}><p className="text-xs text-muted-foreground">{label}</p><p className="font-medium">{value}</p></div>)}</div>
       {w.consumption>60&&<p className="text-xs text-warning">High usage — verify the physical reading and report any discrepancy.</p>}
       {r.validator&&<p className="text-xs text-muted-foreground">{w.validationOutcome==='ISSUE_REPORTED'?'Issue reported by':'Validated by'} {r.validator}{w.validatedAt?' · '+new Date(w.validatedAt).toLocaleString():''}</p>}
       {w.validationComment&&<p className="text-sm rounded-md border p-2 whitespace-pre-wrap break-words">Review comment: {w.validationComment}</p>}
       {w.validationOutcome==='ISSUE_REPORTED'&&<p className="text-xs text-warning">Landlord reconciliation required. Approved amounts and invoices have not been changed.</p>}
       {r.approver&&<p className="text-xs text-muted-foreground">Approved by {r.approver}{w.approvedAt?' · '+new Date(w.approvedAt).toLocaleString():''}</p>}
+      {w.specialReason&&<p className="text-sm">Special reading reason: {w.specialReason}</p>}
+      {w.readingKind==='REPLACEMENT'&&<p className="text-sm rounded-md border p-2">Old meter {w.meterId} closes at {number(w.currentReading)}; new meter {w.replacementMeterId} opens at {number(w.replacementOpening??0)} m³.</p>}
+      {w.allocationType==='VACANT'&&<p className="text-xs text-muted-foreground">Owner / vacancy consumption — not charged to a tenant.</p>}
+      {w.allocationType==='REVIEW'&&<p className="text-xs text-warning">Occupancy allocation needs reconciliation. Approval is blocked until resolved.</p>}
       {w.rejectionReason&&<p className="text-xs text-warning">Return reason: {w.rejectionReason}</p>}
       {(tab==='review'||(tab==='history'&&w.status==='APPROVED'))&&<div className="flex flex-wrap gap-2">
        {r.canValidate&&<Button size="sm" disabled={busy} onClick={()=>openDecision('VALIDATE',[w.id])}>Validate</Button>}
@@ -188,6 +195,7 @@ export function WaterWorkflowWorkspace(){
      {!rows.length&&<p className="text-center text-muted-foreground text-sm py-6">No matching readings.</p>}
     </CardContent></Card>}
   </>}
+  {data&&scope?.capture&&<SpecialWaterReadingDialog data={data} open={specialOpen} onOpenChange={setSpecialOpen} onSaved={reload}/>}
   <Dialog open={settings} onOpenChange={v=>{if(!busy)setSettings(v);}}><DialogContent className="max-w-xl max-h-[85dvh] overflow-y-auto w-[calc(100%-2rem)]">
    <DialogHeader><DialogTitle>Water settings</DialogTitle><DialogDescription>Landlord settings for this property. Rates are locked after readings are submitted. Independent employee validation may occur before or after approval.</DialogDescription></DialogHeader>
    <div className="rounded-md border p-3 text-sm"><span className="text-muted-foreground">Configuring property: </span><strong>{scope?.name}</strong></div>
@@ -195,6 +203,7 @@ export function WaterWorkflowWorkspace(){
     <h3 className="font-semibold text-sm">Monthly reading schedule</h3>
     <Label>Read meters every month on</Label>
     <Select value={readingDay} onValueChange={setReadingDay}><SelectTrigger><SelectValue placeholder="Select day"/></SelectTrigger><SelectContent>{Array.from({length:31},(_,i)=><SelectItem key={i+1} value={String(i+1)}>Day {i+1}</SelectItem>)}</SelectContent></Select>
+    <p className="text-xs text-muted-foreground">In-app reminders are automatically sent to assigned makers and the landlord up to three days before, on, and after the due date if work is outstanding.</p>
     <p className="text-xs text-muted-foreground">For shorter months the last calendar day is used. Changes apply to outstanding ordinary readings immediately. Existing submissions remain unchanged.</p>
     <Button disabled={busy||!readingDay} onClick={()=>void saveSchedule()}>Save reading schedule</Button>
     {data?.scheduledDate&&<p className="text-xs text-muted-foreground">Saved reading date this month: {data.scheduledDate}</p>}

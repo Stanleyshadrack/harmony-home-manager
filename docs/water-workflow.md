@@ -5,3 +5,6 @@ V37: landlord approval is independent of employee validation. The approval tab i
 
 
 V38: landlord sets a recurring property reading day in Water settings. Unconfigured properties remain open; configured properties open on the scheduled date until month-end. Before the date, landlords may authorize individual early ordinary monthly readings with a reason; these replace the normal monthly reading. Returned corrections remain available. No meter replacement or tenancy settlement is implemented by this exception. Existing records remain unchanged.
+
+
+V39: Special reading dialog supports replacement and move-in/out boundaries outside the ordinary schedule. Register replacement meter with actual opening balance first and leave it unassigned. Authorized employee enters the old closing / physical handover reading and reason. Landlord approval applies the special reading; replacement is atomic. Opening vacancy is not charged to incoming tenant. Move-out requires same-day approved final reading before actual departure; attributable unbilled water is settled separately. Property schedules trigger deduplicated in-app reminders. Ambiguous history and unreadable old meters require reconciliation; no invented estimates or automatic deposit deductions.

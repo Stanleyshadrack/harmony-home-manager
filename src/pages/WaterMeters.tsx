@@ -647,7 +647,7 @@ export default function WaterMeters() {
                     <p className="text-xs leading-relaxed text-muted-foreground">
                       {showEditDialog
                         ? 'Meter readings are maintained in Water Data to protect billing history.'
-                        : 'New meters are registered as Active. Assign the meter to a unit after saving.'}
+                        : 'New meters are registered as Active. For replacements, leave the new meter unassigned and use Special reading in Water Readings to close the old meter and install the new one.'}
                     </p>
                   </div>
                 </div>
