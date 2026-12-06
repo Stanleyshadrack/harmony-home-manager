@@ -39,6 +39,8 @@ export function WaterWorkflowWorkspace(){
  const [reason,setReason]=useState('');
  const [settings,setSettings]=useState(false);
  const [specialOpen,setSpecialOpen]=useState(false);
+ const [ownerTarget,setOwnerTarget]=useState<number|null>(null);
+ const [ownerNote,setOwnerNote]=useState('');
  const [tariffPeriod,setTariffPeriod]=useState('');
  const [rate,setRate]=useState('');
  const [readingDay,setReadingDay]=useState('');
@@ -47,8 +49,8 @@ export function WaterWorkflowWorkspace(){
  const inputRefs=useRef<Record<number,HTMLInputElement|null>>({});
  const scope=data?.scope;
  const draftKey=(m:MeterRow)=>`${user?.id}:${propertyId}:${data?.period}:${m.meterId}:${m.returnedId??'new'}`;
- useEffect(()=>{setDrafts({});setSelected([]);setConfirmation(null);setSettings(false);setSpecialOpen(false);},[user?.id]);
- useEffect(()=>{setSelected([]);setSearch('');setConfirmation(null);setSettings(false);setSpecialOpen(false);},[propertyId]);
+ useEffect(()=>{setDrafts({});setSelected([]);setConfirmation(null);setSettings(false);setSpecialOpen(false);setOwnerTarget(null);setOwnerNote('');},[user?.id]);
+ useEffect(()=>{setSelected([]);setSearch('');setConfirmation(null);setSettings(false);setSpecialOpen(false);setOwnerTarget(null);setOwnerNote('');},[propertyId]);
  useEffect(()=>{if(scope){setTab(scope.capture?'capture':scope.validate||scope.approve?'review':'history');}},[scope?.id,scope?.capture,scope?.validate,scope?.approve]);
  const meterRows=(data?.meters??[]).filter(m=>[m.unitNumber,m.meterName].some(s=>s.toLowerCase().includes(search.toLowerCase())));
  const ready=(data?.meters??[]).filter(m=>editable(m)&&valid(drafts[draftKey(m)],m.previousReading));
@@ -98,6 +100,11 @@ export function WaterWorkflowWorkspace(){
  }
  function openDecision(action:Decision,ids:number[]){setReason('');setConfirmation({action,ids});}
  function toggle(id:number,checked:boolean){setSelected(old=>checked?Array.from(new Set([...old,id])):old.filter(x=>x!==id));}
+ async function absorbOwner(){
+  if(!scope?.approve||ownerTarget===null||busy||!ownerNote.trim())return;
+  setBusy(true);try{await waterWorkflow.ownerAllocation(scope.id,ownerTarget,ownerNote.trim());toast.success('Owner allocation recorded; tenant will not be charged for this reading');setOwnerTarget(null);setOwnerNote('');await reload();}
+  catch(e){toast.error(e instanceof Error?e.message:'Unable to reconcile allocation');}finally{setBusy(false);}
+ }
  async function saveSchedule(){
   if(!scope?.configure||busy||!readingDay)return;
   setBusy(true);
@@ -184,6 +191,8 @@ export function WaterWorkflowWorkspace(){
       {w.readingKind==='REPLACEMENT'&&<p className="text-sm rounded-md border p-2">Old meter {w.meterId} closes at {number(w.currentReading)}; new meter {w.replacementMeterId} opens at {number(w.replacementOpening??0)} m³.</p>}
       {w.allocationType==='VACANT'&&<p className="text-xs text-muted-foreground">Owner / vacancy consumption — not charged to a tenant.</p>}
       {w.allocationType==='REVIEW'&&<p className="text-xs text-warning">Occupancy allocation needs reconciliation. Approval is blocked until resolved.</p>}
+      {w.allocationNote&&<p className="text-xs text-muted-foreground">Owner allocation reason: {w.allocationNote}</p>}
+      {scope.approve&&!r.billed&&w.status!=='REJECTED'&&(w.allocationType==='REVIEW'||(w.allocationType==null&&w.status==='APPROVED'))&&<Button variant="outline" size="sm" disabled={busy} onClick={()=>{setOwnerTarget(w.id);setOwnerNote('');}}>Reconcile to owner</Button>}
       {w.rejectionReason&&<p className="text-xs text-warning">Return reason: {w.rejectionReason}</p>}
       {(tab==='review'||(tab==='history'&&w.status==='APPROVED'))&&<div className="flex flex-wrap gap-2">
        {r.canValidate&&<Button size="sm" disabled={busy} onClick={()=>openDecision('VALIDATE',[w.id])}>Validate</Button>}
@@ -196,6 +205,11 @@ export function WaterWorkflowWorkspace(){
     </CardContent></Card>}
   </>}
   {data&&scope?.capture&&<SpecialWaterReadingDialog data={data} open={specialOpen} onOpenChange={setSpecialOpen} onSaved={reload}/>}
+  <Dialog open={ownerTarget!==null} onOpenChange={v=>{if(!v&&!busy)setOwnerTarget(null);}}><DialogContent>
+   <DialogHeader><DialogTitle>Allocate unbilled water to property owner?</DialogTitle><DialogDescription>Use only when the landlord agrees to absorb the entire measured charge. This will exclude the reading from tenant invoices. It does not alter consumption or existing invoices. An actual split between occupants requires separate reconciliation.</DialogDescription></DialogHeader>
+   <Label htmlFor="owner-allocation-note">Documented reason</Label><Textarea id="owner-allocation-note" value={ownerNote} maxLength={500} onChange={e=>setOwnerNote(e.target.value)}/>
+   <DialogFooter><Button variant="outline" disabled={busy} onClick={()=>setOwnerTarget(null)}>Cancel</Button><Button disabled={busy||!ownerNote.trim()} onClick={()=>void absorbOwner()}>Confirm owner allocation</Button></DialogFooter>
+  </DialogContent></Dialog>
   <Dialog open={settings} onOpenChange={v=>{if(!busy)setSettings(v);}}><DialogContent className="max-w-xl max-h-[85dvh] overflow-y-auto w-[calc(100%-2rem)]">
    <DialogHeader><DialogTitle>Water settings</DialogTitle><DialogDescription>Landlord settings for this property. Rates are locked after readings are submitted. Independent employee validation may occur before or after approval.</DialogDescription></DialogHeader>
    <div className="rounded-md border p-3 text-sm"><span className="text-muted-foreground">Configuring property: </span><strong>{scope?.name}</strong></div>

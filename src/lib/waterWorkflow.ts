@@ -16,6 +16,7 @@ export const waterWorkflow={
  properties:()=>apiRequest<null,WaterScope[]>({path:path+'/properties',method:'GET'}),
  workspace:(id:number)=>apiRequest<null,WaterWorkspace>({path:path+'/'+id,method:'GET'}),
  capture:(propertyId:number,entries:Entry[])=>apiRequest<{propertyId:number;entries:Entry[]},WaterReadingResponse[]>({path:path+'/capture',method:'POST',body:{propertyId,entries},retry:false}),
+ ownerAllocation:(propertyId:number,readingId:number,reason:string)=>apiRequest<{reason:string},void>({path:path+'/'+propertyId+'/owner-allocation/'+readingId,method:'PUT',body:{reason},retry:false}),
  special:(request:SpecialRequest)=>apiRequest<SpecialRequest,WaterReadingResponse>({path:path+'/special',method:'POST',body:request,retry:false}),
  decide:(propertyId:number,readingIds:number[],action:Decision,reason?:string)=>apiRequest<{propertyId:number;readingIds:number[];action:Decision;reason?:string},void>({path:path+'/decision',method:'POST',body:{propertyId,readingIds,action,reason},retry:false}),
  schedule:(propertyId:number,day:number)=>apiRequest<{day:number},void>({path:path+'/'+propertyId+'/schedule',method:'PUT',body:{day},retry:false}),

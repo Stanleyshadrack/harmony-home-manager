@@ -58,6 +58,7 @@ export interface WaterReadingResponse {
   correctionOfId?:number;
   readingKind?:'MONTHLY'|'REPLACEMENT'|'MOVE_IN'|'MOVE_OUT';
   allocationType?:'TENANT'|'VACANT'|'REVIEW'|null;
+  allocationNote?:string|null;
   allocatedLeaseId?:number|null;
   boundaryLeaseId?:number|null;
   replacementMeterId?:number|null;
