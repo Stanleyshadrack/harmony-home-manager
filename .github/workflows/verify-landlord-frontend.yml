@@ -1,7 +1,7 @@
 name: Verify Landlord Frontend
 on:
   push:
-    branches: [fix/fullstack-completion-20261117]
+    branches: [fix/fullstack-completion-20261117, fix/fullstack-completion-20261117-iam-validation]
   pull_request:
     branches: [main]
 jobs:
