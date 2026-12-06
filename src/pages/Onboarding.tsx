@@ -30,6 +30,7 @@ import type { InviteValidationResponse } from "@/api/service/validateInvite.serv
 import {onboardingSecurity,type ApplicationState,type EnrollmentMethod} from "@/lib/managedOnboarding";
 import {createInvitationPasskey,passkeysEnabled,supportsPasskeys} from "@/lib/passkeys";
 import {ManagedOnboardingStatus} from "@/components/auth/ManagedOnboardingStatus";
+import {PasskeySetupDialog,type PasskeySetupPhase} from "@/components/auth/PasskeySetupDialog";
 
 /* =========================
    Schema
@@ -86,6 +87,9 @@ export default function Onboarding() {
   const [confirmation,setConfirmation]=useState("");
   const [method,setMethod]=useState<EnrollmentMethod>("TOTP");
   const [passkeyAvailable,setPasskeyAvailable]=useState(false);
+  const [passkeyDialog,setPasskeyDialog]=useState(false);
+  const [passkeyPhase,setPasskeyPhase]=useState<PasskeySetupPhase>("ready");
+  const [passkeyError,setPasskeyError]=useState("");
   const [enrollment,setEnrollment]=useState<{secret:string;qrImage:string}|null>(null);
   const [code,setCode]=useState("");
   const [applicationState,setApplicationState]=useState<ApplicationState|null>(null);
@@ -125,6 +129,7 @@ export default function Onboarding() {
     }
 
     setApplicationState(null);
+    setPasskeyDialog(false);setPasskeyPhase("ready");setPasskeyError("");
     setCompleted(false);
     setStage(0);
     setProfile(null);
@@ -267,16 +272,28 @@ export default function Onboarding() {
     if(!profile||!token||submitting)return;
     if(method==="TOTP"&&(!enrollment||!/^\d{6}$/.test(code))){toast.error("Enter your six-digit authenticator code");return;}
     setSubmitting(true);
+    const usingPasskey=method==="PASSKEY";
+    let deviceCompleted=false;
+    if(usingPasskey){setPasskeyError("");setPasskeyPhase("device");}
     try{
-      const proof=method==="PASSKEY"?await createInvitationPasskey(token):undefined;
+      const proof=usingPasskey?await createInvitationPasskey(token):undefined;
+      deviceCompleted=true;
+      if(usingPasskey)setPasskeyPhase("submitting");
       const result=await onboardingSecurity.submit(profile,password,method,method==="TOTP"?code:undefined,proof);
+      setPasskeyDialog(false);
       setRecoveryCodes(result.recoveryCodes);setApplicationState("PENDING");setPassword("");setConfirmation("");setEnrollment(null);setCode("");setProfile(null);
       toast.success("Application and security setup submitted. Awaiting approval.");
     }catch(err){
+      if(usingPasskey&&!deviceCompleted){
+        const cancelled=err instanceof Error&&["NotAllowedError","AbortError"].includes(err.name);
+        setPasskeyError(cancelled?"Passkey setup was cancelled or timed out. You can try again or choose an authenticator app. Your profile and password have been retained.":"Could not start or complete passkey setup. Try again or use an authenticator app instead.");
+        return;
+      }
       // If a response was lost after commit, the status link remains available.
-      try{const status=await onboardingSecurity.status(token);if(status.state!=="UNSUBMITTED"){setApplicationState(status.state);setPassword("");setConfirmation("");setEnrollment(null);setCode("");setProfile(null);toast.info("Application already submitted. Contact management if you did not receive recovery codes.");return;}}catch{/* preserve the original error */}
-      toast.error(err instanceof Error?err.message:"Security verification failed. Try again or request a new invitation.");
-    }finally{setSubmitting(false);}
+      try{const status=await onboardingSecurity.status(token);if(status.state!=="UNSUBMITTED"){setPasskeyDialog(false);setApplicationState(status.state);setPassword("");setConfirmation("");setEnrollment(null);setCode("");setProfile(null);toast.info("Application already submitted. Contact management if you did not receive recovery codes.");return;}}catch{/* preserve the original error */}
+      if(usingPasskey)setPasskeyError("The application could not be verified and submitted. Try again or use an authenticator app. If the problem persists, contact your administrator.");
+      else toast.error(err instanceof Error?err.message:"Security verification failed. Try again or request a new invitation.");
+    }finally{setSubmitting(false);setPasskeyPhase("ready");}
   }
 
   /* =========================
@@ -374,12 +391,16 @@ export default function Onboarding() {
             <p className="font-mono text-xs break-all select-all">{enrollment.secret}</p>
             <Label htmlFor="managed-totp">Six-digit code</Label><Input id="managed-totp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,""))}/>
           </div>)}
-          {method==="PASSKEY"&&<p className="text-sm">When you submit, your device will prompt you to create a passkey. Your biometric information stays on your device.</p>}
+          {method==="PASSKEY"&&<p className="text-sm">Continue to the secure passkey setup dialog. Your browser will then ask you to create your passkey.</p>}
           <p className="text-xs text-muted-foreground">Login remains disabled until management completes the required approvals. Recovery codes appear after successful submission.</p>
           <div className="flex gap-2"><Button variant="outline" disabled={submitting} onClick={()=>{setConfirmation(password);setStage(1);}}>Back</Button>
-            <Button className="flex-1" disabled={submitting||(method==="TOTP"&&(!enrollment||code.length!==6))} onClick={()=>void submitManaged()}>{submitting?<Loader2 className="animate-spin h-4 w-4"/>:method==="PASSKEY"?"Create passkey & submit":"Verify & submit"}</Button></div>
+            <Button className="flex-1" disabled={submitting||(method==="TOTP"&&(!enrollment||code.length!==6))} onClick={()=>{if(method==="PASSKEY"){setPasskeyError("");setPasskeyDialog(true);}else void submitManaged();}}>{submitting?<Loader2 className="animate-spin h-4 w-4"/>:method==="PASSKEY"?"Create passkey":"Verify & submit"}</Button></div>
         </>}
       </CardContent></Card>
+      <PasskeySetupDialog open={passkeyDialog} identity={invite?.email??""} phase={passkeyPhase} error={passkeyError}
+        onClose={()=>{setPasskeyDialog(false);setPasskeyError("");}}
+        onContinue={()=>void submitManaged()}
+        onAuthenticator={()=>{setPasskeyDialog(false);setPasskeyError("");setMethod("TOTP");}}/>
     </div>;
   }
 
