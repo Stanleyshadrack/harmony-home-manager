@@ -17,3 +17,15 @@ export function listIdentities(query:string,status:string,page:number,size=20) {
 export function generateIdentities(body:GenerateIdentities) {
   return apiRequest<GenerateIdentities,PoolIdentity[]>({path:'/api/identity-pool/generate',method:'POST',body,retry:false});
 }
+
+export type Reservation = {identity:PoolIdentity;expiresAt:string};
+export type IdentityHistory = {action:string;previousStatus:string|null;newStatus:string;actorId:number;at:string};
+export function reserveIdentity(body:Pick<GenerateIdentities,'landlordId'|'role'>) {
+  return apiRequest<typeof body,Reservation>({path:'/api/identity-pool/reserve',method:'POST',body,retry:false});
+}
+export function changeUnassignedIdentity(id:number,action:'release-reservation'|'retire') {
+  return apiRequest<never,void>({path:'/api/identity-pool/'+id+'/'+action,method:'POST',retry:false});
+}
+export function identityHistory(id:number) {
+  return apiRequest<never,IdentityHistory[]>({path:'/api/identity-pool/'+id+'/history',method:'GET'});
+}

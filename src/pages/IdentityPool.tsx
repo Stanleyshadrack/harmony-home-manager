@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
-import { identityStatuses, listIdentityScopes, listIdentities, generateIdentities, type GenerateIdentities } from '@/lib/identityPool';
+import { identityStatuses, listIdentityScopes, listIdentities, generateIdentities, reserveIdentity, changeUnassignedIdentity, identityHistory, type GenerateIdentities, type PoolIdentity } from '@/lib/identityPool';
 
 const readable = (s:string) => s.charAt(0)+s.slice(1).toLowerCase();
 const selectStyle = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
@@ -23,6 +23,9 @@ export default function IdentityPool() {
   const [role,setRole]=useState<'EMPLOYEE'|'TENANT'>('EMPLOYEE');
   const [count,setCount]=useState('1');
   const [confirm,setConfirm]=useState(false);
+  const [action,setAction]=useState<{kind:'reserve'}|{kind:'release-reservation'|'retire';identity:PoolIdentity}|null>(null);
+  const [historyId,setHistoryId]=useState<number|null>(null);
+  const [reservation,setReservation]=useState('');
   const key=['identity-pool',user?.id] as const;
   const identities=useQuery({queryKey:[...key,search,status,page],queryFn:()=>listIdentities(search,status,page),enabled:!!user,retry:false});
   const scopes=useQuery({queryKey:[...key,'scopes'],queryFn:listIdentityScopes,enabled:!!user,retry:false});
@@ -33,10 +36,17 @@ export default function IdentityPool() {
   },onError:()=>toast.error('Could not confirm identity generation. Refresh the list before trying again.')});
   const valid=Number.isInteger(Number(count))&&Number(count)>=1&&Number(count)<=50&&!!scopes.data?.some(s=>String(s.landlordId)===scope);
   const payload:GenerateIdentities={landlordId:Number(scope),role,count:Number(count)};
+  const transition=useMutation({mutationFn:async (a:NonNullable<typeof action>)=>{
+    if(a.kind==='reserve'){
+      const result=await reserveIdentity({landlordId:Number(scope),role});
+      setReservation(result.identity.email+' · reserved until '+new Date(result.expiresAt).toLocaleString());
+    }else await changeUnassignedIdentity(a.identity.id,a.kind);
+  },onSuccess:()=>{toast.success('Identity pool updated.');void qc.invalidateQueries({queryKey:key});},onError:()=>toast.error('Unable to confirm the change. Refresh the identity register before retrying.')});
+  const history=useQuery({queryKey:[...key,'history',historyId],queryFn:()=>identityHistory(historyId!),enabled:historyId!==null,retry:false});
   const data=identities.data;
   return <DashboardLayout title="Identity Management">
     <div className="space-y-5">
-      <p className="text-sm text-muted-foreground">Manage the pool of system-generated addresses. This validation release creates available identities only; it does not change user login or create external mailboxes.</p>
+      <p className="text-sm text-muted-foreground">Manage the pool of system-generated addresses. This validation release manages unassigned identities only; it does not change user login or create external mailboxes.</p>
       {identities.isError ? <div role="alert" className="rounded-md border p-4">
         <p>Identity management is unavailable or you do not have access.</p>
         <Button variant="outline" onClick={()=>void identities.refetch()}>Retry</Button>
@@ -53,16 +63,20 @@ export default function IdentityPool() {
         {scopes.isError&&<p role="alert" className="text-sm text-destructive">Unable to load authorized landlords.</p>}
         {scopes.data?.length===0&&<p className="text-sm text-muted-foreground">No authorized landlord scope is available.</p>}
         <Button disabled={!valid||mutation.isPending} onClick={()=>setConfirm(true)}>{mutation.isPending?'Generating…':'Generate identities'}</Button>
+        <Button className="ml-2" variant="outline" disabled={!scope||scopes.isError||transition.isPending||mutation.isPending} onClick={()=>setAction({kind:'reserve'})}>Reserve next available</Button>
+        {reservation&&<p role="status" className="break-all text-sm">{reservation}</p>}
       </CardContent></Card>
       <Card><CardHeader><CardTitle>Identity register</CardTitle></CardHeader><CardContent className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Input aria-label="Search identities" placeholder="Search email address" maxLength={255} value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}}/>
           <select className={selectStyle} aria-label="Filter by status" value={status} onChange={e=>{setStatus(e.target.value);setPage(0)}}><option value="">All statuses</option>{identityStatuses.map(s=><option key={s} value={s}>{readable(s)}</option>)}</select>
         </div>
-        {identities.isPending?<p role="status">Loading identities…</p>:data?.items.length===0?<p className="text-muted-foreground">No identities match your filters.</p>:<div className="space-y-2">{data?.items.map(i=><div key={i.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"><div className="min-w-0"><p className="break-all font-medium">{i.email}</p><p className="text-xs text-muted-foreground">{readable(i.role)} · Landlord {i.landlordId??'Platform'}</p></div><span className="rounded-full border px-2 py-1 text-xs">{readable(i.status)}</span></div>)}</div>}
+        {identities.isPending?<p role="status">Loading identities…</p>:data?.items.length===0?<p className="text-muted-foreground">No identities match your filters.</p>:<div className="space-y-2">{data?.items.map(i=><div key={i.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"><div className="min-w-0"><p className="break-all font-medium">{i.email}</p><p className="text-xs text-muted-foreground">{readable(i.role)} · Landlord {i.landlordId??'Platform'}</p></div><span className="rounded-full border px-2 py-1 text-xs">{readable(i.status)}</span><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={()=>setHistoryId(i.id)}>History</Button>{(i.role==='EMPLOYEE'||i.role==='TENANT')&&i.status==='RESERVED'&&<Button size="sm" variant="outline" disabled={transition.isPending} onClick={()=>setAction({kind:'release-reservation',identity:i})}>Release</Button>}{(i.role==='EMPLOYEE'||i.role==='TENANT')&&i.status==='AVAILABLE'&&<Button size="sm" variant="outline" disabled={transition.isPending} onClick={()=>setAction({kind:'retire',identity:i})}>Retire</Button>}</div></div>)}</div>}
         {data&&<div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm text-muted-foreground">{data.total} identities · Page {page+1}</span><div className="flex gap-2"><Button variant="outline" disabled={page===0||identities.isFetching} onClick={()=>setPage(p=>p-1)}>Previous</Button><Button variant="outline" disabled={(page+1)*data.size>=data.total||identities.isFetching} onClick={()=>setPage(p=>p+1)}>Next</Button></div></div>}
       </CardContent></Card>
+      {historyId!==null&&<Card><CardHeader><CardTitle>Identity history</CardTitle></CardHeader><CardContent className="space-y-2"><Button variant="outline" onClick={()=>setHistoryId(null)}>Close history</Button>{history.isPending?<p>Loading…</p>:history.isError?<p role="alert">Unable to load identity history.</p>:history.data?.map((h,index)=><p className="text-sm" key={index}>{h.action.replaceAll('_',' ')} · {new Date(h.at).toLocaleString()} · Actor {h.actorId}</p>)}</CardContent></Card>}
     </div>
+    <AlertDialog open={action!==null} onOpenChange={open=>{if(!open)setAction(null)}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Confirm identity change</AlertDialogTitle><AlertDialogDescription>{action?.kind==='reserve'?'Reserve the next available identity for 24 hours. No user account or login will be changed.':action?.kind==='retire'?'Permanently retire this unused identity.':'Return this unassigned reservation to the available pool.'}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={transition.isPending} onClick={()=>{if(action)transition.mutate(action);setAction(null)}}>Confirm</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     <AlertDialog open={confirm} onOpenChange={setConfirm}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Generate available identities?</AlertDialogTitle><AlertDialogDescription>Generate {count} {role.toLowerCase()} identities for the selected landlord. These addresses will not be assigned to users or enabled for sign-in.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={!valid||mutation.isPending} onClick={()=>{if(valid)mutation.mutate(payload);setConfirm(false)}}>Generate</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </DashboardLayout>;
 }

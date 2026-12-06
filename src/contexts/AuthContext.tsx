@@ -77,6 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (
       !decoded.sub ||
+      (decoded.identityVersion !== undefined && (decoded.identityVersion !== 2 || decoded.sub !== String(decoded.userId) || !decoded.email)) ||
       decoded.userId == null ||
       !role ||
       !roles.includes(role) ||
@@ -88,7 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return {
       id: String(decoded.userId),
-      email: decoded.sub,
+      email: decoded.identityVersion === 2 ? decoded.email! : decoded.sub,
       role,
       isApproved: true,
     };
