@@ -45,6 +45,16 @@ export interface WaterReadingResponse {
   createdAt?: string
 
   rejectionReason?: string;
+  propertyId?:number;
+  recordedByUserId?:number;
+  validatedByUserId?:number;
+  validatedAt?:string;
+  approvedByUserId?:number;
+  approvedAt?:string;
+  returnedByUserId?:number;
+  returnedAt?:string;
+  correctionOfId?:number;
+  workflowStatus?:'PENDING_VALIDATION'|'PENDING_APPROVAL'|'RETURNED_FOR_CORRECTION'|'APPROVED';
 }
 
 export interface WaterStatsResponse {

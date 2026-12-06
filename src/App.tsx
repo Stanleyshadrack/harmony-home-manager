@@ -36,6 +36,7 @@ import AssignedProperties from "./pages/AssignedProperties";
 import AdminPortal from "./pages/AdminPortal";
 import UserNotifications from "./pages/UserNotifications";
 import WaterData from "./pages/WaterData";
+import WaterWorkflow from "./pages/WaterWorkflow";
 import Employees from "./pages/Employees";
 import NotificationLogs from "./pages/NotificationLogs";
 import PropertyDetail from "./pages/PropertyDetail";
@@ -156,6 +157,10 @@ const App = () => (
                       <Employees />
                     </ProtectedRoute>
                   }
+                />
+                <Route
+                  path="/water-workflow"
+                  element={<ProtectedRoute allowedRoles={["super_admin","landlord","employee"]}><WaterWorkflow /></ProtectedRoute>}
                 />
                 <Route
                   path="/water-data"

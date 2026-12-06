@@ -1,0 +1,18 @@
+import {apiRequest} from '@/api/https';
+import type {WaterReadingResponse} from '@/api/dto/water.readings.dto';
+export type WaterScope={id:number;name:string;capture:boolean;validate:boolean;approve:boolean;configure:boolean};
+export type WaterGrant={employeeId:number;userId:number;name:string;capture:boolean;validate:boolean};
+export type MeterRow={meterId:number;unitId:number;unitNumber:string;meterName:string;previousReading:number;lastReadingDate:string|null;state:'SUBMITTED'|'APPROVED'|'RETURNED'|'MISSING';returnedId:number|null;returnedPeriod:string|null;reason:string|null;returnedReading:number|null};
+export type ReviewRow={reading:WaterReadingResponse;validator:string|null;approver:string|null;billed:boolean;canValidate:boolean;canApprove:boolean;canReturn:boolean};
+export type WaterWorkspace={scope:WaterScope;period:string;rate:number|null;meters:MeterRow[];readings:ReviewRow[];grants:WaterGrant[]};
+export type Entry={meterId:number;currentReading:number;returnedId?:number|null};
+export type Decision='VALIDATE'|'APPROVE'|'RETURN';
+const path='/api/water-workflow';
+export const waterWorkflow={
+ properties:()=>apiRequest<null,WaterScope[]>({path:path+'/properties',method:'GET'}),
+ workspace:(id:number)=>apiRequest<null,WaterWorkspace>({path:path+'/'+id,method:'GET'}),
+ capture:(propertyId:number,entries:Entry[])=>apiRequest<{propertyId:number;entries:Entry[]},WaterReadingResponse[]>({path:path+'/capture',method:'POST',body:{propertyId,entries},retry:false}),
+ decide:(propertyId:number,readingIds:number[],action:Decision,reason?:string)=>apiRequest<{propertyId:number;readingIds:number[];action:Decision;reason?:string},void>({path:path+'/decision',method:'POST',body:{propertyId,readingIds,action,reason},retry:false}),
+ tariff:(propertyId:number,period:string,rate:number)=>apiRequest<{period:string;rate:number},void>({path:path+'/'+propertyId+'/tariff',method:'PUT',body:{period,rate},retry:false}),
+ grant:(propertyId:number,employeeId:number,capture:boolean,validate:boolean)=>apiRequest<{capture:boolean;validate:boolean},void>({path:path+'/'+propertyId+'/access/'+employeeId,method:'PUT',body:{capture,validate},retry:false})
+};

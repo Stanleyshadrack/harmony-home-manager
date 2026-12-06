@@ -77,6 +77,7 @@ const mainNavItems: NavItem[] = [
   { title: 'Employees', url: '/employees', icon: UsersRound, roles: ['super_admin', 'landlord'] },
   { title: 'navigation.billing', url: '/billing', icon: CreditCard, roles: ['super_admin', 'landlord'] },
   { title: 'Subscription Plans', url: '/subscription-plans', icon: CreditCardIcon, roles: ['landlord'] },
+  { title: 'Water Readings', url: '/water-workflow', icon: Droplets, roles: ['super_admin', 'landlord', 'employee'] },
   { title: 'Water Data', url: '/water-data', icon: Droplets, roles: ['super_admin', 'landlord'] },
   { title: 'Water Meters', url: '/water-meters', icon: Droplets, roles: ['super_admin', 'landlord'] },
   { title: 'navigation.maintenance', url: '/maintenance', icon: Wrench, roles: ['super_admin', 'landlord'] },

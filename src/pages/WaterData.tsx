@@ -47,7 +47,7 @@ import {
 } from 'recharts';
 
 import { useAuth } from '@/contexts/AuthContext';
-import { WaterReadingForm } from '@/components/billing/WaterReadingForm';
+import { Link } from 'react-router-dom';
 import { WaterReadingHistoryDialog } from '@/components/billing/WaterReadingHistoryDialog';
 import { useToast } from '@/hooks/use-toast';
 import { useWaterData } from '@/hooks/useWaterData';
@@ -69,8 +69,6 @@ export default function WaterData() {
     highUsage,
     isLoading,
 
-    canAddReading,
-    canApprove,
 
     getPendingReadings,
     getApprovedReadings,
@@ -83,7 +81,6 @@ export default function WaterData() {
   const [propertyFilter, setPropertyFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [activeTab, setActiveTab] = useState('overview');
-  const [showAddDialog, setShowAddDialog] = useState(false);
   const [showRejectDialog, setShowRejectDialog] = useState(false);
   const [selectedReading, setSelectedReading] = useState<WaterReading | null>(null);
   const [comparisonReading, setComparisonReading] = useState<WaterReading | null>(null);
@@ -92,6 +89,7 @@ export default function WaterData() {
   const [actionBusy, setActionBusy] = useState(false);
 
   const pendingReadings = getPendingReadings();
+  const canApprove = false;
 
   const highConsumptionUnits = highUsage;
 
@@ -189,42 +187,17 @@ export default function WaterData() {
     setShowRejectDialog(true);
   };
 
-  const handleAddReading = async (data: any) => {
-    if (actionBusy) return;
-    setActionBusy(true);
-    try {
-      const result = await waterReadingsApi.create({
-        unitId: data.unitId,
-        meterId: data.meterId,
-        currentReading: data.currentReading,
-        ratePerUnit: data.ratePerUnit,
-        readingDate: data.readingDate,
-        billingPeriod: data.billingPeriod,
-      });
-      await reload();
-      setShowAddDialog(false);
-      setWaterFeedback({
-        kind: 'success', title: 'Water reading recorded',
-        message: `Reading for unit ${result.unitNumber} has been saved as ${result.status.toLowerCase()}.`,
-        guidance: result.status === 'PENDING'
-          ? 'The property landlord must approve it before the water charge can be billed.'
-          : 'The approved water charge is eligible for the next month’s combined invoice.',
-      });
-    } catch (error) {
-      setWaterFeedback(waterReadingFailure(error));
-    } finally {
-      setActionBusy(false);
-    }
-  };
-
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'APPROVED':
         return <Badge className="bg-success/10 text-success border-success/20"><Check className="h-3 w-3 mr-1" />Approved</Badge>;
+      case 'PENDING_APPROVAL':
+        return <Badge variant="outline" className="text-warning">Pending landlord approval</Badge>;
+      case 'RETURNED_FOR_CORRECTION':
       case 'REJECTED':
         return <Badge variant="destructive"><X className="h-3 w-3 mr-1" />Rejected</Badge>;
       default:
-        return <Badge variant="outline" className="border-warning/50 text-warning"><Clock className="h-3 w-3 mr-1" />Pending</Badge>;
+        return <Badge variant="outline" className="border-warning/50 text-warning"><Clock className="h-3 w-3 mr-1" />Pending validation</Badge>;
     }
   };
 
@@ -237,15 +210,7 @@ export default function WaterData() {
       ]}
     >
       <div className="space-y-6">
-        {/* Header Actions */}
-        {canAddReading && (
-          <div className="flex justify-end">
-            <Button onClick={() => setShowAddDialog(true)} className="gap-2">
-              <Plus className="h-4 w-4" />
-              Add Water Reading
-            </Button>
-          </div>
-        )}
+        <div className="flex justify-end"><Button asChild><Link to="/water-workflow">Open meter reading workflow</Link></Button></div>
 
         {/* Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
@@ -525,7 +490,7 @@ export default function WaterData() {
                           <TableCell className="whitespace-nowrap px-2 py-3 text-right tabular-nums">{Number(reading.currentReading).toLocaleString('en-KE', {maximumFractionDigits: 3})}</TableCell>
                           <TableCell className="whitespace-nowrap px-2 py-3 text-right tabular-nums">{Number(reading.consumption).toLocaleString('en-KE', {maximumFractionDigits: 3})} m³</TableCell>
                           <TableCell className="whitespace-nowrap px-2 py-3 text-right font-semibold tabular-nums">{formatCurrency(Number(reading.amount))}</TableCell>
-                          <TableCell className="whitespace-nowrap px-3 py-3">{getStatusBadge(reading.status)}</TableCell>
+                          <TableCell className="whitespace-nowrap px-3 py-3">{getStatusBadge(reading.workflowStatus??reading.status)}</TableCell>
                           <TableCell className="px-3 py-3 text-right">
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
@@ -559,7 +524,7 @@ export default function WaterData() {
                           <p className="truncate text-xs text-muted-foreground" title={reading.tenantName}>{reading.tenantName}</p>
                           <p className="mt-1 text-xs text-muted-foreground">{format(new Date(reading.readingDate), 'dd MMM yyyy')}</p>
                         </div>
-                        <div className="shrink-0">{getStatusBadge(reading.status)}</div>
+                        <div className="shrink-0">{getStatusBadge(reading.workflowStatus??reading.status)}</div>
                       </header>
                       <div className="grid grid-cols-2 gap-px bg-border">
                         {([
@@ -771,25 +736,6 @@ export default function WaterData() {
           </TabsContent>
         </Tabs>
       </div>
-
-      {/* Add Water Reading Dialog */}
-      <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Add Water Reading</DialogTitle>
-            <DialogDescription>
-              {user?.role === 'landlord'
-                ? 'Record a water meter reading. It will be auto-approved.'
-                : 'Submit a water meter reading for landlord approval.'}
-            </DialogDescription>
-          </DialogHeader>
-          <WaterReadingForm
-            onSubmit={handleAddReading}
-            onCancel={() => setShowAddDialog(false)}
-            isLoading={actionBusy}
-          />
-        </DialogContent>
-      </Dialog>
 
       {/* Reject Dialog */}
       <Dialog open={showRejectDialog} onOpenChange={setShowRejectDialog}>

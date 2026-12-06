@@ -4,8 +4,7 @@ import { useLocation, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiRequest } from '@/api/https';
-import { waterReadingsApi } from '@/api/service/water.readings.service';
-import type { WaterReadingFormData } from '@/types/billing';
+import { WaterWorkflowWorkspace } from '@/components/billing/WaterWorkflowWorkspace';
 import { useTranslation } from 'react-i18next';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -42,9 +41,6 @@ import { useMaintenance } from '@/hooks/useMaintenance';
 import { useUnits } from '@/hooks/useProperties';
 import { useToast } from '@/hooks/use-toast';
 import { MaintenanceCard } from '@/components/maintenance/MaintenanceCard';
-import { WaterReadingForm } from '@/components/billing/WaterReadingForm';
-import { OperationFeedbackDialog, type OperationFeedback } from '@/components/ui/OperationFeedbackDialog';
-import { waterReadingFailure } from '@/utils/waterReadingFeedback';
 
 interface EmployeeProfile {
   id: number;
@@ -58,7 +54,7 @@ interface EmployeeProfile {
 export default function EmployeePortal() {
   const { user } = useAuth();
   const {query:access,allowed}=useEmployeeAccess();
-  const canWater=allowed('WATER_RECORD'),canTasks=allowed('MAINTENANCE_WORK');
+  const canWater=true,canTasks=allowed('MAINTENANCE_WORK');
   const location = useLocation();
   const { t } = useTranslation();
   const { toast } = useToast();
@@ -74,7 +70,6 @@ export default function EmployeePortal() {
   const assignedUnits = units.filter(unit => propertyIds.includes(Number(unit.propertyId)));
   // Meter usage is recorded for a unit even during vacancy. Occupancy determines
   // tenant billing, not whether the water meter can be read.
-  const waterReadingUnits = assignedUnits;
   const profileName = profile.data?.fullName?.trim()
     || [profile.data?.firstName, profile.data?.lastName].filter(Boolean).join(' ')
     || user?.email || 'Employee';
@@ -87,8 +82,6 @@ export default function EmployeePortal() {
   }, [location.search]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [showWaterReadingForm, setShowWaterReadingForm] = useState(false);
-  const [waterFeedback, setWaterFeedback] = useState<OperationFeedback | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
   // The backend already scopes maintenance to the authenticated employee's assignments.
@@ -146,43 +139,6 @@ export default function EmployeePortal() {
     }
   };
 
-  const handleWaterReading = async (data: WaterReadingFormData) => {
-    if (!waterReadingUnits.some(unit => Number(unit.id) === Number(data.unitId))) {
-      setWaterFeedback({
-        kind: 'warning',
-        title: 'Unit not assigned to you',
-        message: 'This unit is not part of your assigned properties.',
-        guidance: 'Choose a unit assigned to you, or ask the landlord to check your property assignment.',
-      });
-      return;
-    }
-    setIsLoading(true);
-    try {
-      const result = await waterReadingsApi.create({
-        unitId: Number(data.unitId),
-        meterId: String(data.meterId),
-        currentReading: Number(data.currentReading),
-        ratePerUnit: Number(data.ratePerUnit),
-        readingDate: data.readingDate,
-        billingPeriod: data.billingPeriod,
-      });
-      setShowWaterReadingForm(false);
-      setWaterFeedback({
-        kind: 'success',
-        title: 'Water reading saved',
-        message: result.status === 'PENDING'
-          ? 'The meter reading has been submitted and is pending landlord approval. It has not yet been included in an invoice.'
-          : 'The meter reading was saved successfully.',
-        guidance: result.status === 'PENDING'
-          ? 'The landlord can review it under Water Data → Pending Approval. Please do not submit it again.'
-          : 'The approved reading will be available to the billing process for the following month.',
-      });
-    } catch (error) {
-      setWaterFeedback(waterReadingFailure(error));
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   return (
     <DashboardLayout
@@ -443,48 +399,7 @@ export default function EmployeePortal() {
             </div>
           </TabsContent>
 
-          {/* Water Readings Tab */}
-          <TabsContent value="water" className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="text-xl font-semibold">Water Meter Readings</h2>
-                <p className="text-muted-foreground">Record readings for occupied and vacant units. Vacant-period water is retained for review and must not be billed to the next tenant.</p>
-              </div>
-              <Button disabled={profile.isLoading || profile.isError || waterReadingUnits.length === 0} onClick={() => setShowWaterReadingForm(true)}>
-                <Droplets className="h-4 w-4 mr-2" />
-                New Reading
-              </Button>
-            </div>
-
-            {unitsError && <p role="alert" className="text-sm text-destructive">{unitsError}</p>}
-            {(profile.isLoading || unitsLoading) && <p className="text-sm text-muted-foreground">Loading assigned units...</p>}
-            <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-              {waterReadingUnits.map((unit) => (
-                <Card key={unit.id}>
-                  <CardContent className="p-4">
-                    <div className="flex items-center justify-between mb-3">
-                      <div>
-                        <p className="font-semibold">Unit {unit.unitNumber}</p>
-                        <p className="text-sm text-muted-foreground">Meter: {unit.meterId || 'Check assigned meter'}</p>
-                        <Badge variant="outline" className="mt-2 text-xs">
-                          {unit.status === 'vacant' ? 'Vacant unit' : unit.status === 'occupied' ? 'Occupied' : String(unit.status)}
-                        </Badge>
-                      </div>
-                      <Droplets className="h-5 w-5 text-info" />
-                    </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="w-full"
-                      onClick={() => setShowWaterReadingForm(true)}
-                    >
-                      Record Reading
-                    </Button>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          </TabsContent>
+          <TabsContent value="water" className="space-y-4"><WaterWorkflowWorkspace/></TabsContent>
 
           {/* Messages Tab */}
           <TabsContent value="messages" className="space-y-4">
@@ -504,21 +419,6 @@ export default function EmployeePortal() {
         </Tabs>
       </div>
 
-      {/* Water Reading Dialog */}
-      <Dialog open={canWater&&showWaterReadingForm} onOpenChange={setShowWaterReadingForm}>
-        <DialogContent className="max-h-[90dvh] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto overflow-x-hidden p-4 sm:p-6">
-          <DialogHeader>
-            <DialogTitle>Record Water Reading</DialogTitle>
-          </DialogHeader>
-          <WaterReadingForm
-            onSubmit={handleWaterReading}
-            allowedUnitIds={waterReadingUnits.map(unit => Number(unit.id))}
-            onCancel={() => setShowWaterReadingForm(false)}
-            isLoading={isLoading}
-          />
-        </DialogContent>
-      </Dialog>
-      <OperationFeedbackDialog feedback={waterFeedback} onClose={() => setWaterFeedback(null)} />
     </DashboardLayout>
   );
 }
