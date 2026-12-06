@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Navigate } from 'react-router-dom';
+import { Navigate, Link } from 'react-router-dom';
+import { managedAuthEnabled } from '@/lib/managedAuth';
 import { useAuth } from '@/contexts/AuthContext';
 import { LoginForm } from '@/components/auth/LoginForm';
 import { ForcePasswordChangeForm } from '@/components/auth/ForcePasswordChangeForm';
@@ -150,6 +151,7 @@ const homeByRole: Record<string, string> = {
                   }}
                 />
               )}
+              {authView === 'login' && managedAuthEnabled && <div className="mt-5 border-t pt-4 flex flex-col gap-2 text-sm"><Link className="text-primary underline" to="/managed-sign-in">Sign in with your assigned system identity</Link><Link className="text-primary underline" to="/activate-account">Activate your assigned account</Link></div>}
               {authView === 'register' && (
                 <RegisterForm 
                   onSwitchToLogin={() => setAuthView('login')}
@@ -188,7 +190,7 @@ const homeByRole: Record<string, string> = {
                     const payload = jwtDecode<JwtPayload>(tokens.accessToken);
                     const role = String(payload.role || '').toLowerCase();
                     const destination = consumeUnlockDestination(
-                      String(payload.sub || otpEmail),
+                      String(payload.email || payload.sub || otpEmail),
                       pendingLoginRedirect || homeByRole[role] || '/auth'
                     );
                     completeLogin(tokens.accessToken);

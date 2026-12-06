@@ -46,6 +46,8 @@ import SetPasswordPage from "./pages/SetPassword";
 import WaterMeters from "./pages/WaterMeters";
 import IdentityPool from "./pages/IdentityPool";
 import { identityPoolEnabled } from "@/lib/identityPool";
+import ManagedAccess from "./pages/ManagedAccess";
+import { managedAuthEnabled } from "@/lib/managedAuth";
 
 const queryClient = new QueryClient();
 
@@ -66,6 +68,7 @@ const App = () => (
                 {/* Public routes */}
                 <Route path="/" element={<Index />} />
                 <Route path="/auth" element={<Auth />} />
+                {managedAuthEnabled && <><Route path="/activate-account" element={<ManagedAccess activation />} /><Route path="/managed-sign-in" element={<ManagedAccess />} /></>}
                 <Route path="/locked" element={<Locked />} />
                 <Route path="/onboarding" element={<Onboarding />} />
                 <Route path="/set-password" element={<SetPasswordPage />} />
