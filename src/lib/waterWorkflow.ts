@@ -2,7 +2,7 @@ import {apiRequest} from '@/api/https';
 import type {WaterReadingResponse} from '@/api/dto/water.readings.dto';
 export type WaterScope={id:number;name:string;capture:boolean;validate:boolean;approve:boolean;configure:boolean};
 export type WaterGrant={employeeId:number;userId:number;name:string;capture:boolean;validate:boolean};
-export type MeterRow={meterId:number;unitId:number;unitNumber:string;meterName:string;previousReading:number;lastReadingDate:string|null;state:'SUBMITTED'|'APPROVED'|'RETURNED'|'MISSING';returnedId:number|null;returnedPeriod:string|null;reason:string|null;returnedReading:number|null};
+export type MeterRow={meterId:number;unitId:number;unitNumber:string;meterName:string;previousReading:number;lastReadingDate:string|null;state:'SUBMITTED'|'APPROVED'|'RETURNED'|'MISSING';returnedId:number|null;returnedPeriod:string|null;reason:string|null;returnedReading:number|null;rate:number|null};
 export type ReviewRow={reading:WaterReadingResponse;validator:string|null;approver:string|null;billed:boolean;canValidate:boolean;canApprove:boolean;canReturn:boolean};
 export type WaterWorkspace={scope:WaterScope;period:string;rate:number|null;meters:MeterRow[];readings:ReviewRow[];grants:WaterGrant[]};
 export type Entry={meterId:number;currentReading:number;returnedId?:number|null};

@@ -18,7 +18,7 @@ const money=(value:number)=>new Intl.NumberFormat('en-KE',{style:'currency',curr
 const number=(value:number)=>new Intl.NumberFormat('en-KE',{maximumFractionDigits:4}).format(value);
 const statusText:Record<string,string>={PENDING:'Pending validation',PENDING_VALIDATION:'Pending validation',PENDING_APPROVAL:'Pending landlord approval',APPROVED:'Finally approved',REJECTED:'Returned for correction',RETURNED_FOR_CORRECTION:'Returned for correction',BILLED:'Billed',SUBMITTED:'Submitted',MISSING:'Not captured',RETURNED:'Returned'};
 function status(r:ReviewRow){return r.billed?'BILLED':r.reading.workflowStatus??r.reading.status;}
-const editable=(m:MeterRow)=>m.state==='MISSING'||(m.state==='RETURNED'&&m.returnedId!==null);
+const editable=(m:MeterRow)=>m.rate!=null&&(m.state==='MISSING'||(m.state==='RETURNED'&&m.returnedId!==null));
 function valid(raw:string|undefined,baseline:number){return !!raw?.trim()&&Number.isFinite(Number(raw))&&Number(raw)>=baseline;}
 
 export function WaterWorkflowWorkspace(){
@@ -50,7 +50,7 @@ export function WaterWorkflowWorkspace(){
  const invalid=(data?.meters??[]).some(m=>editable(m)&&!!drafts[draftKey(m)]?.trim()&&!valid(drafts[draftKey(m)],m.previousReading));
  const pending=(data?.readings??[]).filter(r=>r.reading.status==='PENDING');
  const rows=(tab==='review'?pending:data?.readings??[]).filter(r=>[r.reading.unitNumber,r.reading.tenantName,r.reading.recordedBy,r.reading.billingPeriod].some(v=>(v??'').toLowerCase().includes(search.toLowerCase())));
- const actionable=rows.filter(r=>r.canValidate||r.canApprove||r.canReturn);
+ const actionable=rows.filter(r=>scope?.approve?r.canApprove:r.canValidate);
  const byId=(id:number)=>data?.readings.find(r=>r.reading.id===id);
  const chosen=selected.map(byId).filter((r):r is ReviewRow=>!!r);
  const canValidate=chosen.length>0&&chosen.every(r=>r.canValidate);
@@ -115,7 +115,7 @@ export function WaterWorkflowWorkspace(){
    {!scope.capture&&!scope.validate&&!scope.approve&&!scope.configure&&<p className="rounded-md border p-3 text-sm text-muted-foreground">Read-only access. Ask your landlord to grant capture or validation permission if needed.</p>}
    <div className="flex flex-wrap gap-2" aria-label="Water workspace view">
     {scope.capture&&<Button variant={tab==='capture'?'default':'outline'} onClick={()=>{setTab('capture');setSelected([]);setSearch('');}}><Droplets className="h-4 w-4 mr-2"/>Capture readings</Button>}
-    <Button variant={tab==='review'?'default':'outline'} onClick={()=>{setTab('review');setSelected([]);setSearch('');}}><ClipboardCheck className="h-4 w-4 mr-2"/>{scope.approve?'Final approval':'Validate readings'}</Button>
+    {(scope.validate||scope.approve)&&<Button variant={tab==='review'?'default':'outline'} onClick={()=>{setTab('review');setSelected([]);setSearch('');}}><ClipboardCheck className="h-4 w-4 mr-2"/>{scope.approve?'Final approval':'Validate readings'}</Button>}
     <Button variant={tab==='history'?'default':'outline'} onClick={()=>{setTab('history');setSelected([]);setSearch('');}}>Reading history</Button>
    </div>
    <Input aria-label="Search meters or readings" placeholder="Search unit, meter or reading…" value={search} onChange={e=>setSearch(e.target.value)}/>
@@ -126,14 +126,15 @@ export function WaterWorkflowWorkspace(){
      {meterRows.map((m,i)=>{
       const raw=drafts[draftKey(m)]??'';
       const ok=valid(raw,m.previousReading);
-      const entryAllowed=editable(m)&&(data.rate!==null||!!m.returnedId);
+      const entryAllowed=editable(m);
       return <div key={m.meterId} className="grid grid-cols-2 items-center gap-3 rounded-lg border p-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,0.7fr)]">
        <div className="min-w-0"><p className="font-semibold">Unit {m.unitNumber}</p><p className="text-xs text-muted-foreground truncate">{m.meterName}</p><Badge variant="outline" className="mt-1 text-xs">{statusText[m.state]}</Badge></div>
        <div><p className="text-xs text-muted-foreground">Previous</p><p className="font-medium tabular-nums">{number(m.previousReading)}</p><p className="text-xs text-muted-foreground">{m.lastReadingDate??'Opening balance'}</p></div>
        <div><Label htmlFor={'meter-'+m.meterId} className="text-xs">Current reading</Label><Input id={'meter-'+m.meterId} ref={el=>{inputRefs.current[m.meterId]=el;}} type="number" inputMode="decimal" min={m.previousReading} step="any" disabled={!entryAllowed||busy} value={raw} placeholder="Enter reading" aria-invalid={!!raw&&!ok}
-        onChange={e=>setDrafts(old=>({...old,[draftKey(m)]:e.target.value}))} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();const next=meterRows.slice(i+1).find(item=>editable(item)&&(data.rate!==null||!!item.returnedId));if(next)inputRefs.current[next.meterId]?.focus();}}}/></div>
-       <div><p className="text-xs text-muted-foreground">Usage (m³)</p><p className="font-semibold tabular-nums">{ok?number(Number(raw)-m.previousReading):'—'}</p>{ok&&Number(raw)-m.previousReading>60&&<p className="text-xs text-warning flex gap-1 items-center"><AlertTriangle className="h-3 w-3"/>High usage</p>}</div>
+        onChange={e=>setDrafts(old=>({...old,[draftKey(m)]:e.target.value}))} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();const next=meterRows.slice(i+1).find(item=>editable(item));if(next)inputRefs.current[next.meterId]?.focus();}}}/></div>
+       <div><p className="text-xs text-muted-foreground">Usage (m³)</p><p className="font-semibold tabular-nums">{ok?number(Number(raw)-m.previousReading):'—'}</p>{ok&&m.rate!=null&&<p className="text-xs text-muted-foreground">{money((Number(raw)-m.previousReading)*m.rate)}</p>}{ok&&Number(raw)-m.previousReading>60&&<p className="text-xs text-warning flex gap-1 items-center"><AlertTriangle className="h-3 w-3"/>High usage</p>}</div>
        {raw&&!ok&&<p className="col-span-full text-xs text-destructive">Reading must be at least the previous balance.</p>}
+       {m.rate==null&&(m.state==='MISSING'||m.state==='RETURNED')&&<p className="col-span-full text-xs text-warning">Tariff not configured for {m.returnedPeriod??data.period}. Contact the landlord.</p>}
        {m.state==='RETURNED'&&<p className="col-span-full text-xs text-warning">Returned {m.returnedPeriod}: {m.reason??'Correction required'}{m.returnedReading!=null?` (prior entry: ${m.returnedReading})`:''}{!m.returnedId?' — original maker must correct.':''}</p>}
       </div>;
      })}
@@ -142,8 +143,8 @@ export function WaterWorkflowWorkspace(){
       <Button disabled={busy||invalid||!ready.length} onClick={()=>void submit()}>{busy?'Submitting…':`Submit ${Math.min(ready.length,200)} readings for validation`}</Button></div>
      <p className="text-xs text-muted-foreground">Unsubmitted values are retained while this workspace is open. Submit in batches of up to 200; leaving the page clears unsaved values.</p>
     </CardContent></Card>:<Card><CardHeader><CardTitle className="text-base">{tab==='review'?'Pending readings':'Reading history'}</CardTitle></CardHeader><CardContent className="space-y-3">
-     {tab==='review'&&actionable.length>0&&<div className="flex flex-wrap items-center gap-2">
-      <Checkbox aria-label="Select all actionable readings" checked={actionable.every(r=>selected.includes(r.reading.id))} onCheckedChange={v=>setSelected(v===true?actionable.slice(0,200).map(r=>r.reading.id):[])}/>
+     {tab==='review'&&(actionable.length>0||selected.length>0)&&<div className="flex flex-wrap items-center gap-2">
+      <Checkbox aria-label="Select all actionable readings" checked={actionable.length>0&&actionable.slice(0,200).every(r=>selected.includes(r.reading.id))} onCheckedChange={v=>setSelected(v===true?actionable.slice(0,200).map(r=>r.reading.id):[])}/>
       <span className="text-sm">{selected.length} selected</span>
       {scope.validate&&<Button size="sm" disabled={!canValidate||busy||selected.length>200} onClick={()=>openDecision('VALIDATE',selected)}>Validate selected</Button>}
       {scope.approve&&<Button size="sm" disabled={!canApprove||busy||selected.length>200} onClick={()=>openDecision('APPROVE',selected)}>Approve selected</Button>}
