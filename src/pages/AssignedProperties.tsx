@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useMaintenance } from '@/hooks/useMaintenance';
+import { useEmployeeAccess } from '@/lib/employeeAccess';
 
 interface MyEmployee {
   id: number;
@@ -42,6 +43,7 @@ export default function AssignedProperties() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState('units');
   const { requests, loadError: maintenanceError } = useMaintenance();
+  const {allowed}=useEmployeeAccess();
 
   const profile = useQuery({
     queryKey: ['employee-profile', user?.id],
@@ -183,12 +185,12 @@ export default function AssignedProperties() {
                     <p className="text-muted-foreground break-words">{task.ticketNumber} · Unit {task.unitNumber}</p></div>
                   <Badge variant="outline" className="max-w-full whitespace-normal break-words">{task.status.replaceAll('_', ' ')}</Badge>
                 </div>)}
-                <Button variant="outline" asChild><Link to="/maintenance">View Assigned Maintenance</Link></Button>
+                {allowed("MAINTENANCE_WORK")&&<Button variant="outline" asChild><Link to="/maintenance">View Assigned Maintenance</Link></Button>}
               </TabsContent>
             </Tabs>
             <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-              <Button variant="outline" asChild><Link to="/employee-portal?tab=water"><Droplets className="mr-2 h-4 w-4" />Water Readings</Link></Button>
-              <Button variant="outline" asChild><Link to="/maintenance"><Wrench className="mr-2 h-4 w-4" />Maintenance</Link></Button>
+              {allowed("WATER_RECORD")&&<Button variant="outline" asChild><Link to="/employee-portal?tab=water"><Droplets className="mr-2 h-4 w-4" />Water Readings</Link></Button>}
+              {allowed("MAINTENANCE_WORK")&&<Button variant="outline" asChild><Link to="/maintenance"><Wrench className="mr-2 h-4 w-4" />Maintenance</Link></Button>}
             </div>
           </CardContent>
         </Card>}

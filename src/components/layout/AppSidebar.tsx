@@ -54,6 +54,7 @@ import { lockSession } from '@/services/sessionLock';
 import { LucideIcon } from 'lucide-react';
 import { getRoleModuleLabel } from '@/lib/roleModuleLabels';
 import { identityPoolEnabled } from '@/lib/identityPool';
+import { useEmployeeAccess } from '@/lib/employeeAccess';
 
 interface NavItem {
   title: string;
@@ -102,6 +103,7 @@ const secondaryNavItems: NavItem[] = [
 export function AppSidebar() {
   const { t } = useTranslation();
   const { user, logout } = useAuth();
+  const {allowed}=useEmployeeAccess();
   const avatarSrc = useProtectedMedia(user?.avatarUrl);
   const { state, isMobile, setOpenMobile } = useSidebar();
   const location = useLocation();
@@ -109,7 +111,7 @@ export function AppSidebar() {
   const userRole = user?.role || 'tenant';
 
   // Filter nav items based on user role
-  const filteredMainItems = mainNavItems.filter((item) => item.roles.includes(userRole));
+  const filteredMainItems = mainNavItems.filter((item) => item.roles.includes(userRole)&&(item.url!=='/maintenance'||allowed('MAINTENANCE_WORK')));
   const filteredSecondaryItems = secondaryNavItems.filter((item) => item.roles.includes(userRole));
 
   // Remove duplicates (e.g., maintenance appears for both landlord and employee)

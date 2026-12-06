@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { employeeAccessEnabled } from '@/lib/employeeAccess';
+import { EmployeeAccessEditor } from './EmployeeAccessEditor';
 import { Employee } from '@/hooks/useEmployees';
 import { useProperties } from '@/hooks/useProperties';
 import { useMaintenance } from '@/hooks/useMaintenance';
@@ -91,6 +93,7 @@ function displayHireDate(value: string | null | undefined): string {
 export function EmployeeManagement() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const [accessEmployeeId,setAccessEmployeeId]=useState<number|null>(null);
   const { properties } = useProperties();
   const { requests, assignRequest } = useMaintenance();
   const { sendQuickNotification } = useNotifications();
@@ -514,6 +517,7 @@ export function EmployeeManagement() {
                                 <Building2 className="h-4 w-4 mr-2" />
                                 Assign Property
                               </DropdownMenuItem>
+                              {employeeAccessEnabled&&canInvite&&<DropdownMenuItem onClick={()=>setAccessEmployeeId(Number(employee.id))}>Categories &amp; permissions</DropdownMenuItem>}
                               <DropdownMenuSeparator />
                               {employee.status === 'active' ? (
                                 <DropdownMenuItem onClick={() => handleDeactivate(employee)}>
@@ -727,6 +731,7 @@ export function EmployeeManagement() {
         initialRole="EMPLOYEE"
       />}
 
+      {employeeAccessEnabled&&<EmployeeAccessEditor employeeId={accessEmployeeId} onClose={()=>setAccessEmployeeId(null)}/>}
       {/* Assign Property Dialog */}
       <Dialog open={showAssignDialog} onOpenChange={setShowAssignDialog}>
         <DialogContent>

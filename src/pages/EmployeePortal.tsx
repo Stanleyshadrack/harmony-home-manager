@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useEmployeeAccess } from '@/lib/employeeAccess';
 import { useLocation, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
@@ -56,6 +57,8 @@ interface EmployeeProfile {
 
 export default function EmployeePortal() {
   const { user } = useAuth();
+  const {query:access,allowed}=useEmployeeAccess();
+  const canWater=allowed('WATER_RECORD'),canTasks=allowed('MAINTENANCE_WORK');
   const location = useLocation();
   const { t } = useTranslation();
   const { toast } = useToast();
@@ -89,7 +92,8 @@ export default function EmployeePortal() {
   const [isLoading, setIsLoading] = useState(false);
 
   // The backend already scopes maintenance to the authenticated employee's assignments.
-  const assignedRequests = requests;
+  const assignedRequests = canTasks ? requests : [];
+  useEffect(()=>{if((activeTab==='water'&&!canWater)||(activeTab==='tasks'&&!canTasks))setActiveTab('dashboard')},[activeTab,canWater,canTasks]);
 
   const filteredRequests = assignedRequests.filter((req) => {
     const matchesSearch =
@@ -266,14 +270,14 @@ export default function EmployeePortal() {
               <LayoutDashboard className="h-4 w-4" />
               <span className="hidden sm:inline">Dashboard</span>
             </TabsTrigger>
-            <TabsTrigger value="tasks" className="flex items-center gap-2">
+            {canTasks&&<TabsTrigger value="tasks" className="flex items-center gap-2">
               <Wrench className="h-4 w-4" />
               <span className="hidden sm:inline">My Tasks</span>
-            </TabsTrigger>
-            <TabsTrigger value="water" className="flex items-center gap-2">
+            </TabsTrigger>}
+            {canWater&&<TabsTrigger value="water" className="flex items-center gap-2">
               <Droplets className="h-4 w-4" />
               <span className="hidden sm:inline">Water Readings</span>
-            </TabsTrigger>
+            </TabsTrigger>}
             <TabsTrigger value="messages" className="flex items-center gap-2">
               <MessageSquare className="h-4 w-4" />
               <span className="hidden sm:inline">Messages</span>
@@ -282,6 +286,7 @@ export default function EmployeePortal() {
 
           {/* Dashboard Tab */}
           <TabsContent value="dashboard" className="space-y-4">
+            {access.data&&<p className="text-sm text-muted-foreground">{access.data.reviewRequired?"Your access categories require administrator review.":access.data.categories.map(c=>c.replaceAll("_"," ")).join(" · ")}</p>}
             <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2">
               {/* Urgent Tasks */}
               <Card>
@@ -500,7 +505,7 @@ export default function EmployeePortal() {
       </div>
 
       {/* Water Reading Dialog */}
-      <Dialog open={showWaterReadingForm} onOpenChange={setShowWaterReadingForm}>
+      <Dialog open={canWater&&showWaterReadingForm} onOpenChange={setShowWaterReadingForm}>
         <DialogContent className="max-h-[90dvh] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto overflow-x-hidden p-4 sm:p-6">
           <DialogHeader>
             <DialogTitle>Record Water Reading</DialogTitle>

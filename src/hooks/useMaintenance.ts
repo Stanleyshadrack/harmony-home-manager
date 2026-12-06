@@ -1,17 +1,19 @@
 import { useCallback } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
+import { useEmployeeAccess } from '@/lib/employeeAccess';
 import { maintenanceApi } from '@/api/service/maintenanceApi';
 import type { AssignmentFormData, MaintenanceFormData, MaintenanceStatus } from '@/types/maintenance';
 
 export function useMaintenance() {
   const { user } = useAuth();
+  const {allowed}=useEmployeeAccess();
   const client = useQueryClient();
   const key = ['maintenance', user?.id];
   const available = !!user?.id;
 
   const requestQuery = useQuery({
-    queryKey: key, queryFn: maintenanceApi.list, enabled: available,
+    queryKey: key, queryFn: maintenanceApi.list, enabled: available&&allowed('MAINTENANCE_WORK'),
     refetchInterval: 12000, refetchOnWindowFocus: true, retry: 1,
   });
 
@@ -58,7 +60,7 @@ export function useMaintenance() {
   const addNote = useCallback(async (id: string, content: string) =>
     noteMutation.mutateAsync({ id, content }), [noteMutation]);
 
-  const requests = requestQuery.data ?? [];
+  const requests = allowed('MAINTENANCE_WORK') ? requestQuery.data ?? [] : [];
 
   return {
     requests,
