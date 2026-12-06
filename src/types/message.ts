@@ -44,7 +44,7 @@ export interface Message {
   createdAt: string;
   forwarded?: boolean;
   encrypted?: boolean;
-  crypto?: { cipherIv: string; ephemeralPublicKey: string; wrappedKey: string; wrapIv: string } | null;
+  crypto?: { cipherIv: string; ephemeralPublicKey: string; wrappedKey: string; wrapIv: string; deviceKeys?: Array<{userId:number;deviceId:string;wrappedKey:string;wrapIv:string}> } | null;
   decryptedAttachment?: { filename: string; contentType: string; fileIv: string };
   attachment?: MessageAttachment | null;
   senderAvatarUrl?: string | null;
