@@ -1,0 +1,68 @@
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { useAuth } from '@/contexts/AuthContext';
+import { toast } from 'sonner';
+import { identityStatuses, listIdentityScopes, listIdentities, generateIdentities, type GenerateIdentities } from '@/lib/identityPool';
+
+const readable = (s:string) => s.charAt(0)+s.slice(1).toLowerCase();
+const selectStyle = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
+
+export default function IdentityPool() {
+  const {user} = useAuth();
+  const qc=useQueryClient();
+  const [search,setSearch]=useState('');
+  const [status,setStatus]=useState('');
+  const [page,setPage]=useState(0);
+  const [scope,setScope]=useState('');
+  const [role,setRole]=useState<'EMPLOYEE'|'TENANT'>('EMPLOYEE');
+  const [count,setCount]=useState('1');
+  const [confirm,setConfirm]=useState(false);
+  const key=['identity-pool',user?.id] as const;
+  const identities=useQuery({queryKey:[...key,search,status,page],queryFn:()=>listIdentities(search,status,page),enabled:!!user,retry:false});
+  const scopes=useQuery({queryKey:[...key,'scopes'],queryFn:listIdentityScopes,enabled:!!user,retry:false});
+  const mutation=useMutation({mutationFn:generateIdentities,onSuccess:(items)=>{
+    toast.success(items.length+' available identities generated.');
+    setPage(0);
+    void qc.invalidateQueries({queryKey:key});
+  },onError:()=>toast.error('Could not confirm identity generation. Refresh the list before trying again.')});
+  const valid=Number.isInteger(Number(count))&&Number(count)>=1&&Number(count)<=50&&!!scopes.data?.some(s=>String(s.landlordId)===scope);
+  const payload:GenerateIdentities={landlordId:Number(scope),role,count:Number(count)};
+  const data=identities.data;
+  return <DashboardLayout title="Identity Management">
+    <div className="space-y-5">
+      <p className="text-sm text-muted-foreground">Manage the pool of system-generated addresses. This validation release creates available identities only; it does not change user login or create external mailboxes.</p>
+      {identities.isError ? <div role="alert" className="rounded-md border p-4">
+        <p>Identity management is unavailable or you do not have access.</p>
+        <Button variant="outline" onClick={()=>void identities.refetch()}>Retry</Button>
+      </div> : <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Card><CardHeader><CardTitle className="text-sm">Total identities</CardTitle></CardHeader><CardContent className="text-2xl font-semibold">{data?Object.values(data.counts).reduce((a,b)=>a+b,0):'—'}</CardContent></Card>
+        {identityStatuses.map(s=><Card key={s}><CardHeader><CardTitle className="text-sm">{readable(s)}</CardTitle></CardHeader><CardContent className="text-2xl font-semibold">{data?data.counts[s]:'—'}</CardContent></Card>)}
+      </div>}
+      <Card><CardHeader><CardTitle>Generate available identities</CardTitle></CardHeader><CardContent className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="space-y-1"><Label htmlFor="identity-scope">Landlord</Label><select id="identity-scope" className={selectStyle} value={scope} onChange={e=>setScope(e.target.value)} disabled={scopes.isPending||scopes.isError||mutation.isPending}><option value="">Select landlord</option>{scopes.data?.map(s=><option key={s.landlordId} value={s.landlordId}>{s.label}</option>)}</select></div>
+          <div className="space-y-1"><Label htmlFor="identity-role">User type</Label><select id="identity-role" className={selectStyle} value={role} onChange={e=>setRole(e.target.value==='TENANT'?'TENANT':'EMPLOYEE')} disabled={mutation.isPending}><option value="EMPLOYEE">Employee</option><option value="TENANT">Tenant</option></select></div>
+          <div className="space-y-1"><Label htmlFor="identity-count">Quantity (1–50)</Label><Input id="identity-count" type="number" min={1} max={50} value={count} onChange={e=>setCount(e.target.value)} disabled={mutation.isPending}/></div>
+        </div>
+        {scopes.isError&&<p role="alert" className="text-sm text-destructive">Unable to load authorized landlords.</p>}
+        {scopes.data?.length===0&&<p className="text-sm text-muted-foreground">No authorized landlord scope is available.</p>}
+        <Button disabled={!valid||mutation.isPending} onClick={()=>setConfirm(true)}>{mutation.isPending?'Generating…':'Generate identities'}</Button>
+      </CardContent></Card>
+      <Card><CardHeader><CardTitle>Identity register</CardTitle></CardHeader><CardContent className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Input aria-label="Search identities" placeholder="Search email address" maxLength={255} value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}}/>
+          <select className={selectStyle} aria-label="Filter by status" value={status} onChange={e=>{setStatus(e.target.value);setPage(0)}}><option value="">All statuses</option>{identityStatuses.map(s=><option key={s} value={s}>{readable(s)}</option>)}</select>
+        </div>
+        {identities.isPending?<p role="status">Loading identities…</p>:data?.items.length===0?<p className="text-muted-foreground">No identities match your filters.</p>:<div className="space-y-2">{data?.items.map(i=><div key={i.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"><div className="min-w-0"><p className="break-all font-medium">{i.email}</p><p className="text-xs text-muted-foreground">{readable(i.role)} · Landlord {i.landlordId??'Platform'}</p></div><span className="rounded-full border px-2 py-1 text-xs">{readable(i.status)}</span></div>)}</div>}
+        {data&&<div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm text-muted-foreground">{data.total} identities · Page {page+1}</span><div className="flex gap-2"><Button variant="outline" disabled={page===0||identities.isFetching} onClick={()=>setPage(p=>p-1)}>Previous</Button><Button variant="outline" disabled={(page+1)*data.size>=data.total||identities.isFetching} onClick={()=>setPage(p=>p+1)}>Next</Button></div></div>}
+      </CardContent></Card>
+    </div>
+    <AlertDialog open={confirm} onOpenChange={setConfirm}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Generate available identities?</AlertDialogTitle><AlertDialogDescription>Generate {count} {role.toLowerCase()} identities for the selected landlord. These addresses will not be assigned to users or enabled for sign-in.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={!valid||mutation.isPending} onClick={()=>{if(valid)mutation.mutate(payload);setConfirm(false)}}>Generate</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+  </DashboardLayout>;
+}

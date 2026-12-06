@@ -44,6 +44,8 @@ import EmailTemplates from "./pages/EmailTemplates";
 import NotFound from "./pages/NotFound";
 import SetPasswordPage from "./pages/SetPassword";
 import WaterMeters from "./pages/WaterMeters";
+import IdentityPool from "./pages/IdentityPool";
+import { identityPoolEnabled } from "@/lib/identityPool";
 
 const queryClient = new QueryClient();
 
@@ -79,6 +81,7 @@ const App = () => (
                 />
 
                 {/* Landlord and Super Admin routes */}
+                {identityPoolEnabled && <Route path="/identity-management" element={<ProtectedRoute allowedRoles={["super_admin","landlord"]}><IdentityPool /></ProtectedRoute>} />}
                 <Route
                   path="/dashboard"
                   element={

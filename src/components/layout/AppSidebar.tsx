@@ -53,6 +53,7 @@ import { toast } from 'sonner';
 import { lockSession } from '@/services/sessionLock';
 import { LucideIcon } from 'lucide-react';
 import { getRoleModuleLabel } from '@/lib/roleModuleLabels';
+import { identityPoolEnabled } from '@/lib/identityPool';
 
 interface NavItem {
   title: string;
@@ -63,6 +64,7 @@ interface NavItem {
 
 // Role-based navigation configuration
 const mainNavItems: NavItem[] = [
+  ...(identityPoolEnabled ? [{ title: 'Identity Management', url: '/identity-management', icon: ShieldCheck, roles: ['super_admin', 'landlord'] as UserRole[] }] : []),
   // Super Admin items
   { title: 'navigation.adminPortal', url: '/admin-portal', icon: ShieldCheck, roles: ['super_admin'] },
   
