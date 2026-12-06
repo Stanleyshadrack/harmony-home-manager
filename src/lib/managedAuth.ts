@@ -17,3 +17,13 @@ export function finishActivation(body:ActivationRequest&{password:string;code:st
 export function managedLogin(body:{email:string;password:string;factor:string;recovery:boolean}){
   return apiRequest<typeof body,AuthTokens>({path:'/api/auth/managed/login',method:'POST',body,retry:false});
 }
+
+export function recoverAccount(id:number,reason:string,identityVerified:boolean){
+  return apiRequest<{reason:string;identityVerified:boolean},IssuedActivation>({path:'/api/auth/managed/recover/'+id,method:'POST',body:{reason,identityVerified},retry:false});
+}
+export function quarantineAccount(id:number,reason:string){
+  return apiRequest<{reason:string},void>({path:'/api/auth/managed/quarantine/'+id,method:'POST',body:{reason},retry:false});
+}
+export function releaseQuarantine(id:number,reason:string,obligationsReviewed:boolean){
+  return apiRequest<{reason:string;obligationsReviewed:boolean},void>({path:'/api/auth/managed/release-quarantine/'+id,method:'POST',body:{reason,obligationsReviewed},retry:false});
+}
