@@ -6,6 +6,7 @@ import {useAuth} from '@/contexts/AuthContext';
 import {tenantMovements,type Kind,type MovementView,type Workspace,type Decision} from '@/lib/tenantMovements';
 import {TenantMoveInClearancePanel} from '@/components/tenants/TenantMoveInClearancePanel';
 import {SettlementAccount} from '@/components/tenants/SettlementAccount';
+import {MovementExtras} from '@/components/tenants/MovementExtras';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
@@ -91,6 +92,7 @@ export default function TenantMovements(){
      {v.manage&&m.status==='AWAITING_MOVE_IN'&&<><Button asChild size="sm" variant="outline"><Link to="/movements/move-in">Destination move-in</Link></Button><Button size="sm" onClick={()=>open(v,'FINISH_TRANSFER')}>Complete transfer</Button></>}
      {((v.manage&&['REQUESTED','APPROVED','INSPECTED'].includes(m.status))||(tenant&&m.status==='REQUESTED'))&&<Button size="sm" variant="outline" onClick={()=>open(v,'CANCEL')}>Cancel</Button>}
      </div>
+     <MovementExtras view={v} onSaved={data.refetch}/>
      {section==='history'&&<div className="space-y-2"><h3 className="font-semibold">Audit history</h3>{v.history.map((e,i)=><div key={i} className="border-l-2 pl-3"><p>{label(e.action)} · User #{e.actorId}</p><p className="text-xs text-muted-foreground">{new Date(e.createdAt).toLocaleString()} {e.notes?' · '+e.notes:''}</p></div>)}</div>}
     </CardContent></Card>;})}
     {!rows.length&&<p className="rounded-md border p-4 text-sm text-muted-foreground">No matching movements.</p>}
