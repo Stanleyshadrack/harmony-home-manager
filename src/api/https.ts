@@ -106,6 +106,8 @@ export async function apiRequest<TReq, TRes>({
   const publicAuthPaths = [
     "/api/system-maintenance/status",
     "/api/auth/managed/passkeys/assert/begin", "/api/auth/managed/passkeys/assert/finish",
+    "/api/auth/managed/onboarding/options", "/api/auth/managed/onboarding/totp", "/api/auth/managed/onboarding/passkey",
+    "/api/auth/managed/onboarding/submit", "/api/auth/managed/onboarding/status",
     "/api/auth/managed/activation/begin", "/api/auth/managed/activation/finish", "/api/auth/managed/login", "/api/auth/managed/refresh",
     "/api/auth/login", "/api/auth/google", "/api/auth/google/config", "/api/auth/verify-mfa", "/api/auth/resend-otp",
     "/api/auth/refresh", "/api/auth/password-reset/request",

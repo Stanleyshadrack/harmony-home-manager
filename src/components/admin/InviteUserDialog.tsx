@@ -230,7 +230,7 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
               <Button type="button" variant="outline" onClick={async()=>{try{await navigator.clipboard.writeText(privateInvite.onboardingUrl);toast.success("Private link copied");}catch{toast.error("Select and copy the link manually");}}}>Copy private link</Button>
               <Button type="button" variant="outline" onClick={()=>setPrivateInvite(null)}>Hide link</Button>
             </div>
-            <p className="text-xs text-muted-foreground">After onboarding and approval, issue a separate activation credential from Identity Management. For tenants, approve the documents and lease first.</p>
+            <p className="text-xs text-muted-foreground">The user sets a password and chooses a security method during onboarding. After required approvals, they can sign in without a separate activation credential. They can reopen this private link to check status.</p>
           </div>
         )}
         <form className="space-y-4" onSubmit={submit}>
@@ -244,7 +244,7 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
                 </label>
                 <label className="flex items-start gap-2 rounded-md border p-3 text-sm cursor-pointer">
                   <input type="radio" name="invitation-method" checked={managed} disabled={working} onChange={()=>{setMethod("MANAGED");setEmail("");setLandlordId(scopes.length===1?scopes[0].landlordId:null);setPropertyIds([]);setUnitId(null);}} />
-                  <span><strong>System-managed identity</strong><span className="block text-xs text-muted-foreground">No personal email. Private onboarding and authenticator activation.</span></span>
+                  <span><strong>System-managed identity</strong><span className="block text-xs text-muted-foreground">No personal email. One private onboarding link and password plus authenticator or passkey.</span></span>
                 </label>
               </div>
             </div>

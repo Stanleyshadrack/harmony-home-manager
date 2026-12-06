@@ -27,6 +27,9 @@ import { validateInvite } from "@/api/service/validateInvite.service";
 import { ApiHttpError } from "@/api/https";
 import { completeOnboardingService, CompleteOnboardingPayload } from "@/api/service/completeOnboardingService";
 import type { InviteValidationResponse } from "@/api/service/validateInvite.service";
+import {onboardingSecurity,type ApplicationState,type EnrollmentMethod} from "@/lib/managedOnboarding";
+import {createInvitationPasskey,passkeysEnabled,supportsPasskeys} from "@/lib/passkeys";
+import {ManagedOnboardingStatus} from "@/components/auth/ManagedOnboardingStatus";
 
 /* =========================
    Schema
@@ -77,6 +80,16 @@ export default function Onboarding() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [completed, setCompleted] = useState(false);
+  const [stage,setStage]=useState(0);
+  const [profile,setProfile]=useState<CompleteOnboardingPayload|null>(null);
+  const [password,setPassword]=useState("");
+  const [confirmation,setConfirmation]=useState("");
+  const [method,setMethod]=useState<EnrollmentMethod>("TOTP");
+  const [passkeyAvailable,setPasskeyAvailable]=useState(false);
+  const [enrollment,setEnrollment]=useState<{secret:string;qrImage:string}|null>(null);
+  const [code,setCode]=useState("");
+  const [applicationState,setApplicationState]=useState<ApplicationState|null>(null);
+  const [recoveryCodes,setRecoveryCodes]=useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [isServiceError, setIsServiceError] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
@@ -110,9 +123,28 @@ export default function Onboarding() {
       return;
     }
 
-    void validateInvite(token)
+    setApplicationState(null);
+    setCompleted(false);
+    setStage(0);
+    setProfile(null);
+    setPassword("");setConfirmation("");setEnrollment(null);setCode("");setRecoveryCodes([]);
+    void (async()=>{
+      if(managedInvitation){
+        const status=await onboardingSecurity.status(token);
+        if(status.state!=="UNSUBMITTED"){
+          if(mounted)setApplicationState(status.state);
+          return null;
+        }
+      }
+      const details=await validateInvite(token);
+      if(managedInvitation){
+        const options=await onboardingSecurity.options(token);
+        if(mounted)setPasskeyAvailable(options.passkeysEnabled&&passkeysEnabled&&supportsPasskeys());
+      }
+      return details;
+    })()
       .then((details) => {
-        if (!mounted) return;
+        if (!mounted || !details) return;
         if (!details.valid) throw new Error('Invitation could not be verified');
         setInvite(details);
         if (details.firstName) setValue('firstName', details.firstName);
@@ -133,7 +165,7 @@ export default function Onboarding() {
       })
       .finally(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
-  }, [token, setValue, retryCount]);
+  }, [token, setValue, retryCount,managedInvitation]);
 
   /* =========================
      Submit onboarding
@@ -205,6 +237,11 @@ export default function Onboarding() {
         }
       }
 
+      if(managedInvitation){
+        setProfile(payload);
+        setStage(1);
+        return;
+      }
       await completeOnboardingService(payload);
       setCompleted(true);
       toast.success(invite.role === "TENANT"
@@ -218,6 +255,29 @@ export default function Onboarding() {
   };
 
 
+  async function loadAuthenticator(){
+    if(!token||submitting)return;
+    setSubmitting(true);
+    try{setEnrollment(await onboardingSecurity.totp(token));setCode("");}
+    catch(err){toast.error(err instanceof Error?err.message:"Authenticator setup unavailable");}
+    finally{setSubmitting(false);}
+  }
+  async function submitManaged(){
+    if(!profile||!token||submitting)return;
+    if(method==="TOTP"&&(!enrollment||!/^\d{6}$/.test(code))){toast.error("Enter your six-digit authenticator code");return;}
+    setSubmitting(true);
+    try{
+      const proof=method==="PASSKEY"?await createInvitationPasskey(token):undefined;
+      const result=await onboardingSecurity.submit(profile,password,method,method==="TOTP"?code:undefined,proof);
+      setRecoveryCodes(result.recoveryCodes);setApplicationState("PENDING");setPassword("");setConfirmation("");setEnrollment(null);setCode("");setProfile(null);
+      toast.success("Application and security setup submitted. Awaiting approval.");
+    }catch(err){
+      // If a response was lost after commit, the status link remains available.
+      try{const status=await onboardingSecurity.status(token);if(status.state!=="UNSUBMITTED"){setApplicationState(status.state);setPassword("");setConfirmation("");setEnrollment(null);setCode("");setProfile(null);toast.info("Application already submitted. Contact management if you did not receive recovery codes.");return;}}catch{/* preserve the original error */}
+      toast.error(err instanceof Error?err.message:"Security verification failed. Try again or request a new invitation.");
+    }finally{setSubmitting(false);}
+  }
+
   /* =========================
      UI STATES
   ========================= */
@@ -227,6 +287,11 @@ export default function Onboarding() {
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </div>
     );
+  }
+
+  if(managedInvitation&&token&&applicationState){
+    return <ManagedOnboardingStatus token={token} initialState={applicationState} codes={recoveryCodes}
+      onClearCodes={()=>setRecoveryCodes([])} onLogin={()=>navigate("/managed-sign-in")}/>;
   }
 
   if (error) {
@@ -273,7 +338,7 @@ export default function Onboarding() {
                 ? "Your tenant application and documents have been submitted for landlord review. The unit remains reserved while approvals and initial payments are completed. You may move in only after the landlord confirms final clearance."
                 : "Your account is awaiting approval."}
             </p>
-            {managedInvitation && <p className="text-sm">After approval, your administrator will privately provide an activation credential. No password setup email is sent.</p>}
+
             <Button onClick={() => navigate("/auth")} className="w-full">
               Go to Login
             </Button>
@@ -281,6 +346,40 @@ export default function Onboarding() {
         </Card>
       </div>
     );
+  }
+
+  if(managedInvitation&&stage>0&&profile){
+    return <div className="min-h-screen flex items-center justify-center p-4">
+      <Card className="w-full max-w-md"><CardContent className="p-6 space-y-5">
+        <div className="text-center"><h2 className="text-xl font-semibold">Secure your account</h2><p className="text-sm break-all text-muted-foreground">{invite?.email}</p></div>
+        <div className="grid grid-cols-3 gap-2 text-xs text-center" aria-label="Onboarding progress">
+          {["Profile","Password","Security"].map((label,i)=><div key={label}><div className={`h-1.5 rounded-full mb-1 ${i<=stage?"bg-primary":"bg-muted"}`}/><span>{i+1}. {label}</span></div>)}
+        </div>
+        {stage===1?<>
+          <div className="space-y-1"><Label htmlFor="managed-new-password">Create password</Label><Input id="managed-new-password" type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} minLength={12} maxLength={72}/></div>
+          <div className="space-y-1"><Label htmlFor="managed-confirm-password">Confirm password</Label><Input id="managed-confirm-password" type="password" autoComplete="new-password" value={confirmation} onChange={e=>setConfirmation(e.target.value)} maxLength={72}/></div>
+          <p className="text-xs text-muted-foreground">Use at least 12 characters. Your password is not stored until the final submission.</p>
+          <div className="flex gap-2"><Button variant="outline" onClick={()=>setStage(0)}>Back</Button><Button className="flex-1" disabled={password.length<12||new TextEncoder().encode(password).length>72||password!==confirmation} onClick={()=>{setConfirmation("");setStage(2);}}>Continue</Button></div>
+        </>:<>
+          <p className="text-sm text-muted-foreground">Choose one security method. You will use it together with your password when signing in.</p>
+          <div className="space-y-2" role="group" aria-label="Security method">
+            <label className="flex gap-2 rounded-md border p-3 cursor-pointer"><input type="radio" name="managed-factor" checked={method==="TOTP"} disabled={submitting} onChange={()=>setMethod("TOTP")}/><span><strong>Authenticator app</strong><span className="block text-xs text-muted-foreground">Use a six-digit code from your authenticator.</span></span></label>
+            {passkeyAvailable&&<label className="flex gap-2 rounded-md border p-3 cursor-pointer"><input type="radio" name="managed-factor" checked={method==="PASSKEY"} disabled={submitting} onChange={()=>setMethod("PASSKEY")}/><span><strong>Passkey</strong><span className="block text-xs text-muted-foreground">Use your device's fingerprint, face recognition, PIN or security key. No authenticator app is needed.</span></span></label>}
+          </div>
+          {!passkeyAvailable&&<p className="text-xs text-muted-foreground">Passkeys require an enabled, supported secure website and device. You can still use an authenticator app.</p>}
+          {method==="TOTP"&&(!enrollment?<Button variant="outline" className="w-full" disabled={submitting} onClick={()=>void loadAuthenticator()}>Set up authenticator</Button>:<div className="space-y-2 text-center">
+            <img className="mx-auto w-44 h-44 bg-white p-2 rounded" src={enrollment.qrImage} alt="Private authenticator enrollment QR code"/>
+            <p className="text-xs">Scan with your authenticator app, or add this key manually on the same device:</p>
+            <p className="font-mono text-xs break-all select-all">{enrollment.secret}</p>
+            <Label htmlFor="managed-totp">Six-digit code</Label><Input id="managed-totp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,""))}/>
+          </div>)}
+          {method==="PASSKEY"&&<p className="text-sm">When you submit, your device will prompt you to create a passkey. Your biometric information stays on your device.</p>}
+          <p className="text-xs text-muted-foreground">Login remains disabled until management completes the required approvals. Recovery codes appear after successful submission.</p>
+          <div className="flex gap-2"><Button variant="outline" disabled={submitting} onClick={()=>{setConfirmation(password);setStage(1);}}>Back</Button>
+            <Button className="flex-1" disabled={submitting||(method==="TOTP"&&(!enrollment||code.length!==6))} onClick={()=>void submitManaged()}>{submitting?<Loader2 className="animate-spin h-4 w-4"/>:method==="PASSKEY"?"Create passkey & submit":"Verify & submit"}</Button></div>
+        </>}
+      </CardContent></Card>
+    </div>;
   }
 
   /* =========================
@@ -292,6 +391,7 @@ export default function Onboarding() {
         <CardContent className="p-6 space-y-6">
           <div className="text-center">
             <h2 className="text-2xl font-bold">Complete Your Profile</h2>
+            {managedInvitation&&<p className="text-xs text-muted-foreground">Step 1 of 3 · Profile → Password → Security</p>}
             <div className="text-muted-foreground mt-1 flex items-center justify-center gap-1">
               <span>Invited as</span>
               <Badge variant="secondary">{invite?.role}</Badge>
@@ -371,13 +471,13 @@ export default function Onboarding() {
               <AlertTriangle className="h-4 w-4 text-warning" />
               <p className="text-xs">
                 {invite?.role === "TENANT"
-                    ? (managedInvitation?"Your application needs landlord approval. Your administrator will privately provide an activation credential after lease approval.":"Your application needs landlord approval. Approved applicants receive a separate password-setup email.")+" Signing a lease or paying a deposit does not authorize move-in."
+                    ? (managedInvitation?"Your application needs landlord approval. You will be able to sign in after the required document and lease approvals.":"Your application needs landlord approval. Approved applicants receive a separate password-setup email.")+" Signing a lease or paying a deposit does not authorize move-in."
                     : "Account activation requires approval."}
               </p>
             </div>
 
             <Button type="submit" className="w-full" disabled={submitting}>
-              {submitting ? <Loader2 className="animate-spin h-4 w-4" /> : "Complete Onboarding"}
+              {submitting ? <Loader2 className="animate-spin h-4 w-4" /> : managedInvitation?"Continue to password":"Complete Onboarding"}
             </Button>
           </form>
         </CardContent>

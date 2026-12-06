@@ -36,6 +36,18 @@ export async function registerPasskey(password:string,totp:string){
  if(!(credential instanceof PublicKeyCredential))throw new Error('Registration cancelled');
  return apiRequest<{challengeId:string;response:string},boolean>({path:path+'/register/finish',method:'POST',body:{challengeId:options.challengeId,response:response(credential,true)},retry:false});
 }
+export function supportsPasskeys(){
+ return typeof window!=='undefined'&&window.isSecureContext&&!!window.PublicKeyCredential&&!!navigator.credentials;
+}
+export async function createInvitationPasskey(token:string){
+ available();
+ const options=await apiRequest<{token:string},Options>({path:'/api/auth/managed/onboarding/passkey',method:'POST',body:{token},retry:false});
+ const p=(JSON.parse(options.optionsJson) as {publicKey:CreationJson}).publicKey;
+ const publicKey:PublicKeyCredentialCreationOptions={...p,challenge:bytes(p.challenge),user:{...p.user,id:bytes(p.user.id)},excludeCredentials:descriptors(p.excludeCredentials)};
+ const credential=await navigator.credentials.create({publicKey});
+ if(!(credential instanceof PublicKeyCredential))throw new Error('Passkey creation cancelled');
+ return {challengeId:options.challengeId,response:response(credential,true)};
+}
 export async function signInWithPasskey(email:string,password:string){
  available();
  const options=await apiRequest<{email:string;password:string},Options>({path:path+'/assert/begin',method:'POST',body:{email,password},retry:false});
