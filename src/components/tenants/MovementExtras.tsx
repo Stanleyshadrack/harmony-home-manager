@@ -52,7 +52,7 @@ export function MovementExtras({view,onSaved}:{view:MovementView;onSaved:()=>Pro
   setPhotoBusy(true);
   try{
    const base64=await readBase64(file);
-   setPhotos(await apiRequest({path:path+'/photos',method:'POST',body:{caption:caption.trim(),mediaType:file.type,base64},retry:false,timeout:30000}));
+   setPhotos(await apiRequest<{caption:string;mediaType:string;base64:string},Photo[]>({path:path+'/photos',method:'POST',body:{caption:caption.trim(),mediaType:file.type,base64},retry:false,timeout:30000}));
    setFile(null);setCaption('');setPhotoInputKey(k=>k+1);toast.success('Inspection photo recorded');await onSaved();
   }catch(e){toast.error(errorText(e));}finally{setPhotoBusy(false);}
  }
