@@ -1,5 +1,6 @@
 import { readLockInfo } from '@/services/sessionLock';
 import { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation } from 'react-router-dom';
 import { getRoleModuleLabel } from '@/lib/roleModuleLabels';
 import { useAuth } from '@/contexts/AuthContext';
@@ -46,6 +47,7 @@ function MobileNavigationButton() {
 }
 
 export function DashboardLayout({ children, title, breadcrumbs }: DashboardLayoutProps) {
+  useTranslation(); // Re-render shared module labels when the selected language changes.
   const { isAuthenticated, isLoading, user } = useAuth();
   const location = useLocation();
   const modulePath = '/' + location.pathname.split('/').filter(Boolean)[0];
@@ -83,7 +85,7 @@ export function DashboardLayout({ children, title, breadcrumbs }: DashboardLayou
             <Separator orientation="vertical" className="mr-2 hidden h-4 md:block" />
             
             {displayBreadcrumbs && displayBreadcrumbs.length > 0 && (
-              <Breadcrumb>
+              <Breadcrumb className="hidden min-w-0 sm:block">
                 <BreadcrumbList>
                   {displayBreadcrumbs.map((crumb, index) => (
                     <BreadcrumbItem key={index}>
@@ -99,6 +101,7 @@ export function DashboardLayout({ children, title, breadcrumbs }: DashboardLayou
               </Breadcrumb>
             )}
 
+            <span className="min-w-0 flex-1 truncate text-sm font-medium sm:hidden" title={displayTitle}>{displayTitle||displayBreadcrumbs?.[displayBreadcrumbs.length-1]?.label}</span>
             <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
               <DeviceCallNotifications />
               <NotificationBell />

@@ -1,25 +1,37 @@
 import type { UserRole } from '@/contexts/AuthContext';
+import i18n from '@/i18n';
 
-/** Navigation labels describe the API scope, never grant permissions. */
-const scopedLabels: Record<string, { landlord?: string; employee?: string; tenant?: string }> = {
-  '/properties': { landlord: 'My Properties' },
-  '/assigned-properties': { employee: 'Assigned Properties' },
-  '/units': { landlord: 'My Units', employee: 'Assigned Units', tenant: 'My Unit' },
-  '/tenants': { landlord: 'My Tenants', employee: 'Assigned Tenants' },
-  '/employees': { landlord: 'My Employees' },
-  '/billing': { landlord: 'My Billing', employee: 'Assigned Billing', tenant: 'My Invoices' },
-  '/subscription-plans': { landlord: 'My Subscription' },
-  '/water-data': { landlord: 'My Water Data', employee: 'Assigned Water Data', tenant: 'My Water Usage' },
-  '/water-meters': { landlord: 'My Water Meters' },
-  '/maintenance': { landlord: 'My Maintenance', employee: 'Assigned Maintenance', tenant: 'My Maintenance' },
-  '/reports': { landlord: 'My Reports' },
-  '/notifications': { landlord: 'My Notifications' },
-  '/notification-logs': { landlord: 'My Notification Logs' },
-  '/audit-logs': { landlord: 'My Activity' },
-  '/messages': { landlord: 'My Messages', employee: 'My Messages', tenant: 'My Messages' },
+/** Shared labels for navigation, page titles and breadcrumbs. Never grants access. */
+const labels: Record<string,string> = {
+  '/admin-portal':'adminConsole',
+  '/identity-management':'identityAccess',
+  '/dashboard':'dashboard',
+  '/employee-portal':'dashboard',
+  '/tenant-portal':'dashboard',
+  '/properties':'properties',
+  '/assigned-properties':'properties',
+  '/units':'units',
+  '/tenants':'tenants',
+  '/employees':'employees',
+  '/billing':'billingPayments',
+  '/subscription-plans':'subscription',
+  '/water-workflow':'meterReadings',
+  '/water-data':'waterAnalytics',
+  '/water-meters':'waterMeters',
+  '/maintenance':'maintenance',
+  '/reports':'reports',
+  '/notifications':'notifications',
+  '/user-notifications':'notifications',
+  '/notification-logs':'notificationLogs',
+  '/audit-logs':'auditLogs',
+  '/recent-activities':'activity',
+  '/email-templates':'emailTemplates',
+  '/messages':'messages',
+  '/settings':'settings',
+  '/help':'help',
 };
 
 export function getRoleModuleLabel(path: string, role: UserRole, fallback: string): string {
-  if (role === 'super_admin') return fallback;
-  return scopedLabels[path]?.[role] ?? fallback;
+  const key=role==='tenant'&&path==='/billing'?'invoices':role==='tenant'&&path==='/water-data'?'waterUsage':labels[path];
+  return key ? i18n.t('navigation.'+key) : fallback;
 }

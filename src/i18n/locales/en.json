@@ -216,7 +216,38 @@
     "notifications": "Notifications",
     "auditLogs": "Audit Logs",
     "settings": "Settings",
-    "help": "Help & Support"
+    "help": "Help & Support",
+    "employees": "Employees",
+    "adminConsole": "Admin Console",
+    "identityAccess": "Identity & Access",
+    "billingPayments": "Billing & Payments",
+    "subscription": "Subscription",
+    "meterReadings": "Meter Readings",
+    "waterAnalytics": "Water Analytics",
+    "waterMeters": "Water Meters",
+    "notificationLogs": "Notification Logs",
+    "activity": "Activity",
+    "emailTemplates": "Email Templates",
+    "invoices": "Invoices",
+    "waterUsage": "Water Usage",
+    "menu": "Navigation menu",
+    "groups": {
+      "overview": "Overview",
+      "property": "Property Management",
+      "finance": "Finance",
+      "water": "Water Management",
+      "operations": "Operations",
+      "communication": "Communication",
+      "reports": "Reports",
+      "administration": "Administration",
+      "account": "Account"
+    },
+    "roles": {
+      "super_admin": "Super Admin",
+      "landlord": "Landlord",
+      "employee": "Employee",
+      "tenant": "Tenant"
+    }
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",

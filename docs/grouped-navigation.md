@@ -1,0 +1,7 @@
+# Grouped navigation
+
+Shared AppSidebar renders the same role-filtered groups on desktop and in the mobile Sheet. Existing route URLs and ProtectedRoute rules are unchanged. Employee maintenance retains its IAM permission check. Water capture, validation, history, special readings and settings remain in the existing Meter Readings workspace, where property-specific server permissions apply; no new privilege is granted by a menu link.
+
+Groups: Overview, Property Management, Finance, Water Management, Operations, Communication, Reports, Administration, Account. Empty groups are omitted. Employee and tenant portals are labeled Dashboard; admin portal is Admin Console. Shared labels apply to page titles and breadcrumbs in English and Kiswahili. Groups can collapse independently; choices persist locally per account/role. Navigating to a module expands its group. Icon-only desktop mode keeps all authorized links reachable through vertical scrolling. Mobile drawer has larger touch targets, closes on selection, and keeps the account footer visible. Compact mobile page title avoids long breadcrumb chains.
+
+Validation: check all four roles, mobile drawer at 320/375/430 px, keyboard navigation, group preference persistence, active nested property route, collapsed desktop scrolling, language switch, and no loss of previous links. No API or migration changes. Automated build is not a substitute for browser/device checks.

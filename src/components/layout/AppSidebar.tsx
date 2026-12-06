@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import { NavLink } from '@/components/NavLink';
@@ -8,7 +9,6 @@ import {
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -31,16 +31,14 @@ import {
   LogOut,
   LockKeyhole,
   Bell,
-  UserCircle,
   Shield,
   ChevronUp,
-  Briefcase,
+  ChevronDown,
+  Gauge,
+  ClipboardList,
   ShieldCheck,
-  FileText,
-  Droplets,
   UsersRound,
   History,
-  CreditCard as CreditCardIcon,
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -57,49 +55,69 @@ import { identityPoolEnabled } from '@/lib/identityPool';
 import { useEmployeeAccess } from '@/lib/employeeAccess';
 
 interface NavItem {
-  title: string;
   url: string;
   icon: LucideIcon;
-  roles: UserRole[]; // Which roles can see this item
+  roles: UserRole[];
 }
-
-// Role-based navigation configuration
-const mainNavItems: NavItem[] = [
-  ...(identityPoolEnabled ? [{ title: 'Identity Management', url: '/identity-management', icon: ShieldCheck, roles: ['super_admin', 'landlord'] as UserRole[] }] : []),
-  // Super Admin items
-  { title: 'navigation.adminPortal', url: '/admin-portal', icon: ShieldCheck, roles: ['super_admin'] },
-  
-  // Landlord items (full access to property management)
-  { title: 'navigation.dashboard', url: '/dashboard', icon: LayoutDashboard, roles: ['super_admin', 'landlord'] },
-  { title: 'navigation.properties', url: '/properties', icon: Building2, roles: ['super_admin', 'landlord'] },
-  { title: 'navigation.units', url: '/units', icon: Home, roles: ['super_admin', 'landlord'] },
-  { title: 'navigation.tenants', url: '/tenants', icon: Users, roles: ['super_admin', 'landlord'] },
-  { title: 'Employees', url: '/employees', icon: UsersRound, roles: ['super_admin', 'landlord'] },
-  { title: 'navigation.billing', url: '/billing', icon: CreditCard, roles: ['super_admin', 'landlord'] },
-  { title: 'Subscription Plans', url: '/subscription-plans', icon: CreditCardIcon, roles: ['landlord'] },
-  { title: 'Water Readings', url: '/water-workflow', icon: Droplets, roles: ['super_admin', 'landlord', 'employee'] },
-  { title: 'Water Data', url: '/water-data', icon: Droplets, roles: ['super_admin', 'landlord'] },
-  { title: 'Water Meters', url: '/water-meters', icon: Droplets, roles: ['super_admin', 'landlord'] },
-  { title: 'navigation.maintenance', url: '/maintenance', icon: Wrench, roles: ['super_admin', 'landlord'] },
-  { title: 'navigation.messages', url: '/messages', icon: MessageSquare, roles: ['super_admin', 'landlord', 'employee', 'tenant'] },
-  
-  // Employee items: assigned properties is the hub for units and tenants.
-  { title: 'Assigned Properties', url: '/assigned-properties', icon: Building2, roles: ['employee'] },
-  { title: 'navigation.employeePortal', url: '/employee-portal', icon: Briefcase, roles: ['employee'] },
-  { title: 'navigation.maintenance', url: '/maintenance', icon: Wrench, roles: ['employee'] },
-  
-  // Tenant items
-  { title: 'navigation.tenantPortal', url: '/tenant-portal', icon: UserCircle, roles: ['tenant'] },
+interface NavGroup {
+  id: string;
+  label: string;
+  items: NavItem[];
+}
+const managers: UserRole[] = ['super_admin','landlord'];
+const all: UserRole[] = ['super_admin','landlord','employee','tenant'];
+const navigationGroups: NavGroup[] = [
+  {id:'overview',label:'navigation.groups.overview',items:[
+    {url:'/dashboard',icon:LayoutDashboard,roles:managers},
+    {url:'/employee-portal',icon:LayoutDashboard,roles:['employee']},
+    {url:'/tenant-portal',icon:LayoutDashboard,roles:['tenant']},
+  ]},
+  {id:'property',label:'navigation.groups.property',items:[
+    {url:'/properties',icon:Building2,roles:managers},
+    {url:'/assigned-properties',icon:Building2,roles:['employee']},
+    {url:'/units',icon:Home,roles:managers},
+    {url:'/tenants',icon:Users,roles:managers},
+    {url:'/employees',icon:UsersRound,roles:managers},
+  ]},
+  {id:'finance',label:'navigation.groups.finance',items:[
+    {url:'/billing',icon:CreditCard,roles:managers},
+    {url:'/subscription-plans',icon:CreditCard,roles:['landlord']},
+  ]},
+  {id:'water',label:'navigation.groups.water',items:[
+    {url:'/water-workflow',icon:ClipboardList,roles:['super_admin','landlord','employee']},
+    {url:'/water-meters',icon:Gauge,roles:managers},
+    {url:'/water-data',icon:BarChart3,roles:managers},
+  ]},
+  {id:'operations',label:'navigation.groups.operations',items:[
+    {url:'/maintenance',icon:Wrench,roles:['super_admin','landlord','employee']},
+  ]},
+  {id:'communication',label:'navigation.groups.communication',items:[
+    {url:'/messages',icon:MessageSquare,roles:all},
+    {url:'/notifications',icon:Bell,roles:managers},
+  ]},
+  {id:'reports',label:'navigation.groups.reports',items:[
+    {url:'/reports',icon:BarChart3,roles:managers},
+  ]},
+  {id:'administration',label:'navigation.groups.administration',items:[
+    {url:'/admin-portal',icon:ShieldCheck,roles:['super_admin']},
+    ...(identityPoolEnabled?[{url:'/identity-management',icon:ShieldCheck,roles:managers}]:[]),
+    {url:'/audit-logs',icon:Shield,roles:managers},
+    {url:'/notification-logs',icon:History,roles:managers},
+  ]},
+  {id:'account',label:'navigation.groups.account',items:[
+    {url:'/settings',icon:Settings,roles:all},
+    {url:'/help',icon:HelpCircle,roles:all},
+  ]},
 ];
-
-const secondaryNavItems: NavItem[] = [
-  { title: 'navigation.reports', url: '/reports', icon: BarChart3, roles: ['super_admin', 'landlord'] },
-  { title: 'navigation.notifications', url: '/notifications', icon: Bell, roles: ['super_admin', 'landlord'] },
-  { title: 'Notification Logs', url: '/notification-logs', icon: History, roles: ['super_admin', 'landlord'] },
-  { title: 'navigation.auditLogs', url: '/audit-logs', icon: Shield, roles: ['super_admin', 'landlord'] },
-  { title: 'navigation.settings', url: '/settings', icon: Settings, roles: ['super_admin', 'landlord', 'employee', 'tenant'] },
-  { title: 'navigation.help', url: '/help', icon: HelpCircle, roles: ['super_admin', 'landlord', 'employee', 'tenant'] },
-];
+function matchesRoute(path:string,url:string){
+  return path===url||path.startsWith(url+'/');
+}
+function loadCollapsedGroups(key:string):string[]{
+  try{
+    const stored:unknown=JSON.parse(localStorage.getItem(key)??'[]');
+    return Array.isArray(stored)?stored.filter((id):id is string=>typeof id==='string'&&navigationGroups.some(group=>group.id===id)):[];
+  }catch{return [];}
+}
 
 export function AppSidebar() {
   const { t } = useTranslation();
@@ -111,14 +129,26 @@ export function AppSidebar() {
   const collapsed = !isMobile && state === 'collapsed';
   const userRole = user?.role || 'tenant';
 
-  // Filter nav items based on user role
-  const filteredMainItems = mainNavItems.filter((item) => item.roles.includes(userRole)&&(item.url!=='/maintenance'||allowed('MAINTENANCE_WORK')));
-  const filteredSecondaryItems = secondaryNavItems.filter((item) => item.roles.includes(userRole));
-
-  // Remove duplicates (e.g., maintenance appears for both landlord and employee)
-  const uniqueMainItems = filteredMainItems.filter(
-    (item, index, self) => index === self.findIndex((t) => t.url === item.url)
-  );
+  // The shared desktop/mobile menu uses the existing role and feature gates.
+  const visibleGroups=navigationGroups.map(group=>({
+    ...group,
+    items:group.items.filter(item=>item.roles.includes(userRole)&&(item.url!=='/maintenance'||allowed('MAINTENANCE_WORK'))),
+  })).filter(group=>group.items.length>0);
+  const activeGroup=visibleGroups.find(group=>group.items.some(item=>matchesRoute(location.pathname,item.url)))?.id;
+  const storageKey='propmanager.navigation.groups.v1:'+userRole+':'+(user?.id??'anonymous');
+  const [preferences,setPreferences]=useState<{key:string;closed:string[]}>({key:'',closed:[]});
+  useEffect(()=>{
+    // On every navigation, restore group preferences and reveal the current page.
+    const closed=loadCollapsedGroups(storageKey).filter(id=>id!==activeGroup);
+    setPreferences({key:storageKey,closed});
+  },[storageKey,location.pathname,activeGroup]);
+  const closed=preferences.key===storageKey?preferences.closed:[];
+  function toggleGroup(id:string){
+    const next=closed.includes(id)?closed.filter(value=>value!==id):[...closed,id];
+    setPreferences({key:storageKey,closed:next});
+    try{localStorage.setItem(storageKey,JSON.stringify(next));}catch{/* Storage may be disabled. */}
+  }
+  const roleName=t('navigation.roles.'+userRole);
 
   const handleLogout = async () => {
     setOpenMobile(false);
@@ -156,69 +186,54 @@ export function AppSidebar() {
             <Building2 className="h-4 w-4" />
           </div>
           {!collapsed && (
-            <span className="font-bold text-lg">{t('common.appName')}</span>
+            <div className="min-w-0 flex-1">
+              <span className="block truncate font-bold text-lg">{t('common.appName')}</span>
+              <span className={`inline-block text-[10px] px-1.5 py-0.5 rounded ${getRoleBadgeColor()}`}>{roleName}</span>
+            </div>
           )}
         </div>
       </SidebarHeader>
 
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>
-            {!collapsed && (
-              <span className="flex items-center gap-2">
-                {t('navigation.dashboard')}
-                <span className={`text-[10px] px-1.5 py-0.5 rounded ${getRoleBadgeColor()}`}>
-                  {({ super_admin: 'Super Admin', landlord: 'Landlord', employee: 'Employee', tenant: 'Tenant' } as Record<UserRole, string>)[userRole]}
-                </span>
-              </span>
-            )}
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {uniqueMainItems.map((item) => (
-                <SidebarMenuItem key={item.url}>
-                  <SidebarMenuButton
-                    asChild
-                    isActive={location.pathname === item.url}
-                    tooltip={collapsed ? getRoleModuleLabel(item.url, userRole, item.title === "Assigned Properties" ? item.title : t(item.title)) : undefined}
-                  >
-                    <NavLink to={item.url} onClick={() => setOpenMobile(false)}>
-                      <item.icon className="h-4 w-4" />
-                      <span>{getRoleModuleLabel(item.url, userRole, item.title === "Assigned Properties" ? item.title : t(item.title))}</span>
-                    </NavLink>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-
-        {filteredSecondaryItems.length > 0 && (
-          <SidebarGroup>
-            <SidebarGroupLabel>{!collapsed && t('settings.title')}</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {filteredSecondaryItems.map((item) => (
-                  <SidebarMenuItem key={item.url}>
-                    <SidebarMenuButton
-                      asChild
-                      isActive={location.pathname === item.url}
-                      tooltip={collapsed ? getRoleModuleLabel(item.url, userRole, item.title === "Assigned Properties" ? item.title : t(item.title)) : undefined}
-                    >
-                      <NavLink to={item.url} onClick={() => setOpenMobile(false)}>
-                        <item.icon className="h-4 w-4" />
-                        <span>{getRoleModuleLabel(item.url, userRole, item.title === "Assigned Properties" ? item.title : t(item.title))}</span>
-                      </NavLink>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
+      <SidebarContent className="min-h-0 gap-1 overflow-x-hidden overflow-y-auto overscroll-contain group-data-[collapsible=icon]:overflow-y-auto">
+        <nav aria-label={t('navigation.menu')} className="min-w-0 pb-2">
+          {visibleGroups.map(group=>{
+            const expanded=collapsed||!closed.includes(group.id);
+            return (
+              <SidebarGroup key={group.id} className="gap-1 px-2 py-1">
+                {!collapsed&&(
+                  <button type="button" aria-expanded={expanded} aria-controls={'nav-group-'+group.id}
+                    onClick={()=>toggleGroup(group.id)}
+                    className="flex min-h-11 md:min-h-8 w-full items-center justify-between gap-2 rounded-md px-2 text-left text-xs font-semibold text-sidebar-foreground/75 hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring">
+                    <span className="min-w-0 uppercase tracking-wide">{t(group.label)}</span>
+                    <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 transition-transform ${expanded?'':'-rotate-90'}`}/>
+                  </button>
+                )}
+                <SidebarGroupContent id={'nav-group-'+group.id} hidden={!expanded}>
+                  <SidebarMenu>
+                    {group.items.map(item=>{
+                      const label=getRoleModuleLabel(item.url,userRole,item.url.slice(1));
+                      const active=matchesRoute(location.pathname,item.url);
+                      return (
+                        <SidebarMenuItem key={item.url}>
+                          <SidebarMenuButton asChild isActive={active} tooltip={collapsed?label:undefined}
+                            className="h-11 md:h-8">
+                            <NavLink to={item.url} aria-label={label} aria-current={active?'page':undefined} onClick={()=>setOpenMobile(false)}>
+                              <item.icon className="h-4 w-4" aria-hidden="true"/>
+                              <span>{label}</span>
+                            </NavLink>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      );
+                    })}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            );
+          })}
+        </nav>
       </SidebarContent>
 
-      <SidebarFooter className="border-t border-sidebar-border">
+      <SidebarFooter className="shrink-0 border-t border-sidebar-border">
         <SidebarMenu>
           <SidebarMenuItem>
             <DropdownMenu>
@@ -239,7 +254,7 @@ export function AppSidebar() {
                         {user?.firstName ? `${user.firstName} ${user.lastName}` : user?.email}
                       </span>
                       <span className="truncate text-xs text-sidebar-foreground/70">
-                        {user?.role ? ({ super_admin: 'Super Admin', landlord: 'Landlord', employee: 'Employee', tenant: 'Tenant' } as Record<UserRole, string>)[user.role] : ''}
+                        {user?.role ? roleName : ''}
                       </span>
                     </div>
                   )}
