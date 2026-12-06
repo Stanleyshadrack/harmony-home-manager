@@ -1,11 +1,10 @@
-// Expose an uncached same-origin backend health check to LAN browsers.
-// Spring Boot remains accessible only on the hosting PC; port 8080 does not
-// need to be opened to the Wi-Fi network.
+// Expose an uncached same-origin backend health check in hosted and LAN environments.
 export const dynamic = 'force-dynamic';
 
 export async function GET(): Promise<Response> {
   try {
-    const result = await fetch('http://127.0.0.1:8080/actuator/health', {
+    const backendUrl = (process.env.BACKEND_URL?.trim() || 'http://127.0.0.1:8080').replace(/\/+$/, '');
+    const result = await fetch(`${backendUrl}/actuator/health`, {
       cache: 'no-store',
       signal: AbortSignal.timeout(5000),
     });
