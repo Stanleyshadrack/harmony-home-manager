@@ -104,6 +104,7 @@ export default function Onboarding() {
     register,
     handleSubmit,
     setValue,
+    watch,
     formState: { errors },
   } = useForm<FormData>({
     resolver: zodResolver(schema),
@@ -127,7 +128,7 @@ export default function Onboarding() {
     setCompleted(false);
     setStage(0);
     setProfile(null);
-    setPassword("");setConfirmation("");setEnrollment(null);setCode("");setRecoveryCodes([]);
+    setPassword("");setConfirmation("");setEnrollment(null);setCode("");setRecoveryCodes([]);setMethod("TOTP");setPasskeyAvailable(false);
     void (async()=>{
       if(managedInvitation){
         const status=await onboardingSecurity.status(token);
@@ -364,7 +365,7 @@ export default function Onboarding() {
           <p className="text-sm text-muted-foreground">Choose one security method. You will use it together with your password when signing in.</p>
           <div className="space-y-2" role="group" aria-label="Security method">
             <label className="flex gap-2 rounded-md border p-3 cursor-pointer"><input type="radio" name="managed-factor" checked={method==="TOTP"} disabled={submitting} onChange={()=>setMethod("TOTP")}/><span><strong>Authenticator app</strong><span className="block text-xs text-muted-foreground">Use a six-digit code from your authenticator.</span></span></label>
-            {passkeyAvailable&&<label className="flex gap-2 rounded-md border p-3 cursor-pointer"><input type="radio" name="managed-factor" checked={method==="PASSKEY"} disabled={submitting} onChange={()=>setMethod("PASSKEY")}/><span><strong>Passkey</strong><span className="block text-xs text-muted-foreground">Use your device's fingerprint, face recognition, PIN or security key. No authenticator app is needed.</span></span></label>}
+            <label className={`flex gap-2 rounded-md border p-3 ${passkeyAvailable?"cursor-pointer":"opacity-60"}`}><input type="radio" name="managed-factor" checked={method==="PASSKEY"} disabled={submitting||!passkeyAvailable} onChange={()=>setMethod("PASSKEY")}/><span><strong>Passkey</strong><span className="block text-xs text-muted-foreground">Use your device's fingerprint, face recognition, PIN or security key. No authenticator app is needed.</span></span></label>
           </div>
           {!passkeyAvailable&&<p className="text-xs text-muted-foreground">Passkeys require an enabled, supported secure website and device. You can still use an authenticator app.</p>}
           {method==="TOTP"&&(!enrollment?<Button variant="outline" className="w-full" disabled={submitting} onClick={()=>void loadAuthenticator()}>Set up authenticator</Button>:<div className="space-y-2 text-center">
@@ -436,19 +437,21 @@ export default function Onboarding() {
                 <div className="space-y-1">
                   <Label htmlFor="id-file">Identity document (PDF, JPG or PNG)</Label>
                   <Input id="id-file" type="file" accept=".pdf,.jpg,.jpeg,.png"
-                    onChange={(event) => setIdDocument(event.target.files?.[0] ?? null)} required />
+                    onChange={(event) => setIdDocument(event.target.files?.[0] ?? null)} required={!idDocument} />
+                  {idDocument&&<p className="text-xs text-muted-foreground">Selected: {idDocument.name}</p>}
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="lease-file">Signed lease document (PDF, JPG or PNG)</Label>
                   <Input id="lease-file" type="file" accept=".pdf,.jpg,.jpeg,.png"
-                    onChange={(event) => setLeaseDocument(event.target.files?.[0] ?? null)} required />
+                    onChange={(event) => setLeaseDocument(event.target.files?.[0] ?? null)} required={!leaseDocument} />
+                  {leaseDocument&&<p className="text-xs text-muted-foreground">Selected: {leaseDocument.name}</p>}
                 </div>
               </div>
             )}
 
             <div className="flex flex-col gap-1">
               <div className="flex items-center gap-2">
-                <Checkbox
+                <Checkbox checked={watch("termsAccepted")===true}
   onCheckedChange={(checked) =>
     setValue("termsAccepted", checked === true, {
       shouldValidate: true,
