@@ -17,15 +17,19 @@ async function presentMessage(conversationId: number, userId: number, message: M
   }
 }
 
-/** Real server conversations with automatic single-browser E2EE identity registration. */
+/** Real server conversations with trusted-device E2EE identity registration. */
 export function useConversations() {
   const { user } = useAuth();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const [encryptionError, setEncryptionError] = useState('');
+  const [encryptionReady,setEncryptionReady]=useState(false);
+  const [identityRefresh,setIdentityRefresh]=useState(0);
+  const refreshIdentity=useCallback(()=>setIdentityRefresh(v=>v+1),[]);
 
   useEffect(() => {
+    setEncryptionReady(false);
     if (!user) return;
     if (!encryptionSupported()) {
       setEncryptionError('Secure messaging requires HTTPS or localhost. This HTTP phone address cannot send or decrypt encrypted messages.');
@@ -33,10 +37,10 @@ export function useConversations() {
     }
     let active = true;
     void ensureChatIdentity(Number(user.id))
-      .then(() => { if (active) setEncryptionError(''); })
-      .catch(e => { if (active) setEncryptionError(e instanceof Error ? e.message : 'Encryption setup failed'); });
+      .then(() => { if (active) {setEncryptionError('');setEncryptionReady(true);} })
+      .catch(e => { if (active) {setEncryptionReady(false);setEncryptionError(e instanceof Error ? e.message : 'Encryption setup failed');} });
     return () => { active = false; };
-  }, [user?.id]);
+  }, [user?.id,identityRefresh]);
 
   const refreshConversations = useCallback(async () => {
     if (!user) {
@@ -98,7 +102,7 @@ export function useConversations() {
   }, []);
 
   return {
-    conversations, isLoading, error, encryptionError,
+    conversations, isLoading, error, encryptionError,encryptionReady,refreshIdentity,
     createConversation, markAsRead, refreshConversations,
   };
 }
