@@ -16,7 +16,7 @@ import {Droplets,ClipboardCheck,RefreshCw,Settings2,AlertTriangle,Loader2} from 
 import {toast} from 'sonner';
 const money=(value:number)=>new Intl.NumberFormat('en-KE',{style:'currency',currency:'KES'}).format(value);
 const number=(value:number)=>new Intl.NumberFormat('en-KE',{maximumFractionDigits:4}).format(value);
-const statusText:Record<string,string>={PENDING:'Pending validation',PENDING_VALIDATION:'Pending validation',PENDING_APPROVAL:'Pending landlord approval',APPROVED:'Finally approved',REJECTED:'Returned for correction',RETURNED_FOR_CORRECTION:'Returned for correction',BILLED:'Billed',SUBMITTED:'Submitted',MISSING:'Not captured',RETURNED:'Returned'};
+const statusText:Record<string,string>={PENDING:'Awaiting landlord approval',PENDING_VALIDATION:'Awaiting landlord approval',PENDING_APPROVAL:'Awaiting landlord approval',APPROVED:'Finally approved',REJECTED:'Returned for correction',RETURNED_FOR_CORRECTION:'Returned for correction',BILLED:'Billed',SUBMITTED:'Submitted',MISSING:'Not captured',RETURNED:'Returned'};
 function status(r:ReviewRow){return r.billed?'BILLED':r.reading.workflowStatus??r.reading.status;}
 const editable=(m:MeterRow)=>m.rate!=null&&(m.state==='MISSING'||(m.state==='RETURNED'&&m.returnedId!==null));
 function valid(raw:string|undefined,baseline:number){return !!raw?.trim()&&Number.isFinite(Number(raw))&&Number(raw)>=baseline;}
@@ -49,13 +49,15 @@ export function WaterWorkflowWorkspace(){
  const ready=(data?.meters??[]).filter(m=>editable(m)&&valid(drafts[draftKey(m)],m.previousReading));
  const invalid=(data?.meters??[]).some(m=>editable(m)&&!!drafts[draftKey(m)]?.trim()&&!valid(drafts[draftKey(m)],m.previousReading));
  const pending=(data?.readings??[]).filter(r=>r.reading.status==='PENDING');
- const rows=(tab==='review'?pending:data?.readings??[]).filter(r=>[r.reading.unitNumber,r.reading.tenantName,r.reading.recordedBy,r.reading.billingPeriod].some(v=>(v??'').toLowerCase().includes(search.toLowerCase())));
+ const awaitingReview=(data?.readings??[]).filter(r=>!r.reading.validatedAt&&(r.reading.status==='PENDING'||(r.reading.status==='APPROVED'&&r.reading.approvedByUserId!=null)));
+ const rows=(tab==='review'?(scope?.approve?pending:awaitingReview.filter(r=>r.canValidate)):data?.readings??[]).filter(r=>[r.reading.unitNumber,r.reading.tenantName,r.reading.recordedBy,r.reading.billingPeriod].some(v=>(v??'').toLowerCase().includes(search.toLowerCase())));
  const actionable=rows.filter(r=>scope?.approve?r.canApprove:r.canValidate);
  const byId=(id:number)=>data?.readings.find(r=>r.reading.id===id);
  const chosen=selected.map(byId).filter((r):r is ReviewRow=>!!r);
  const canValidate=chosen.length>0&&chosen.every(r=>r.canValidate);
  const canApprove=chosen.length>0&&chosen.every(r=>r.canApprove);
  const canReturn=chosen.length>0&&chosen.every(r=>r.canReturn);
+ const unvalidatedApproval=confirmation?.action==='APPROVE'&&confirmation.ids.some(id=>!byId(id)?.reading.validatedAt);
  async function reload(){await Promise.all([workspace.refetch(),scopes.refetch()]);}
  async function submit(){
   if(!data||!scope?.capture||busy||invalid||!ready.length)return;
@@ -74,7 +76,7 @@ export function WaterWorkflowWorkspace(){
   setBusy(true);
   try{
    await waterWorkflow.decide(scope.id,confirmation.ids,confirmation.action,reason.trim()||undefined);
-   toast.success(confirmation.action==='VALIDATE'?'Validated and forwarded to landlord':confirmation.action==='APPROVE'?'Finally approved for billing':'Returned for correction');
+   toast.success(confirmation.action==='VALIDATE'?'Independent validation saved':confirmation.action==='FLAG'?'Discrepancy reported to landlord; approved charges unchanged':confirmation.action==='APPROVE'?'Approved for billing':'Returned for correction');
    setSelected([]);setConfirmation(null);setReason('');await reload();
   }catch(e){toast.error(e instanceof Error?e.message:'Unable to update readings');await reload();}
   finally{setBusy(false);}
@@ -94,7 +96,7 @@ export function WaterWorkflowWorkspace(){
  function openSettings(){setTariffPeriod(data?.period??'');setRate(data?.rate==null?'':String(data.rate));setSettings(true);}
  return <div className="space-y-5 min-w-0">
   <div className="flex flex-wrap items-center justify-between gap-3">
-   <div><h2 className="text-xl font-semibold">Water meter readings</h2><p className="text-sm text-muted-foreground">Capture → Independent employee validation → Landlord approval → Billing</p></div>
+   <div><h2 className="text-xl font-semibold">Water meter readings</h2><p className="text-sm text-muted-foreground">Capture → Landlord approval → Billing · Independent validation before or after approval</p></div>
    <div className="flex gap-2"><Button variant="outline" size="sm" disabled={busy||workspace.isFetching} onClick={()=>void reload()}><RefreshCw className="h-4 w-4 mr-2"/>Refresh</Button>
     {scope?.configure&&<Button variant="outline" size="sm" disabled={busy} onClick={openSettings}><Settings2 className="h-4 w-4 mr-2"/>Tariffs & access</Button>}</div>
   </div>
@@ -109,7 +111,7 @@ export function WaterWorkflowWorkspace(){
   {workspace.isError&&<p role="alert" className="text-sm text-destructive">{workspace.error instanceof Error?workspace.error.message:'Unable to load water workspace'}</p>}
   {data&&scope&&<>
    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-    {[['Active meters',data.meters.length],['Not captured / returned',data.meters.filter(m=>m.state==='MISSING'||m.state==='RETURNED').length],['Awaiting employee check',pending.filter(r=>!r.reading.validatedAt).length],['Awaiting landlord',pending.filter(r=>!!r.reading.validatedAt).length]].map(([label,value])=>
+    {[['Active meters',data.meters.length],['Not captured / returned',data.meters.filter(m=>m.state==='MISSING'||m.state==='RETURNED').length],['Awaiting employee check',awaitingReview.length],['Awaiting landlord',pending.length]].map(([label,value])=>
       <Card key={label}><CardContent className="p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="text-2xl font-semibold">{value}</p></CardContent></Card>)}
    </div>
    {!scope.capture&&!scope.validate&&!scope.approve&&!scope.configure&&<p className="rounded-md border p-3 text-sm text-muted-foreground">Read-only access. Ask your landlord to grant capture or validation permission if needed.</p>}
@@ -142,7 +144,7 @@ export function WaterWorkflowWorkspace(){
      <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3"><p className="text-sm text-muted-foreground">{ready.length} ready to submit · {number(ready.reduce((sum,m)=>sum+Number(drafts[draftKey(m)])-m.previousReading,0))} m³</p>
       <Button disabled={busy||invalid||!ready.length} onClick={()=>void submit()}>{busy?'Submitting…':`Submit ${Math.min(ready.length,200)} readings for validation`}</Button></div>
      <p className="text-xs text-muted-foreground">Unsubmitted values are retained while this workspace is open. Submit in batches of up to 200; leaving the page clears unsaved values.</p>
-    </CardContent></Card>:<Card><CardHeader><CardTitle className="text-base">{tab==='review'?'Pending readings':'Reading history'}</CardTitle></CardHeader><CardContent className="space-y-3">
+    </CardContent></Card>:<Card><CardHeader><CardTitle className="text-base">{tab==='review'?(scope.approve?'Awaiting landlord approval':'Independent review — before or after approval'):'Reading history'}</CardTitle></CardHeader><CardContent className="space-y-3">
      {tab==='review'&&(actionable.length>0||selected.length>0)&&<div className="flex flex-wrap items-center gap-2">
       <Checkbox aria-label="Select all actionable readings" checked={actionable.length>0&&actionable.slice(0,200).every(r=>selected.includes(r.reading.id))} onCheckedChange={v=>setSelected(v===true?actionable.slice(0,200).map(r=>r.reading.id):[])}/>
       <span className="text-sm">{selected.length} selected</span>
@@ -151,15 +153,18 @@ export function WaterWorkflowWorkspace(){
       {(scope.validate||scope.approve)&&<Button size="sm" variant="outline" disabled={!canReturn||busy||selected.length>200} onClick={()=>openDecision('RETURN',selected)}>Return selected</Button>}
      </div>}
      {rows.map(r=>{const w=r.reading;const state=status(r);return <div key={w.id} className="rounded-lg border p-3 space-y-2">
-      <div className="flex flex-wrap gap-2 items-start justify-between"><div className="flex gap-2 items-start">{tab==='review'&&(r.canValidate||r.canApprove||r.canReturn)&&<Checkbox aria-label={'Select unit '+w.unitNumber} checked={selected.includes(w.id)} onCheckedChange={v=>toggle(w.id,v===true)}/>}<div><p className="font-semibold">Unit {w.unitNumber} · {w.tenantName}</p><p className="text-xs text-muted-foreground">{w.billingPeriod} · captured by {w.recordedBy}</p></div></div><Badge variant="outline">{statusText[state]??state}</Badge></div>
+      <div className="flex flex-wrap gap-2 items-start justify-between"><div className="flex gap-2 items-start">{tab==='review'&&(r.canValidate||r.canApprove||r.canReturn)&&<Checkbox aria-label={'Select unit '+w.unitNumber} checked={selected.includes(w.id)} onCheckedChange={v=>toggle(w.id,v===true)}/>}<div><p className="font-semibold">Unit {w.unitNumber} · {w.tenantName}</p><p className="text-xs text-muted-foreground">{w.billingPeriod} · captured by {w.recordedBy}</p></div></div><div className="flex flex-wrap gap-1 justify-end"><Badge variant="outline">{statusText[state]??state}</Badge>{w.validationOutcome==='ISSUE_REPORTED'?<Badge variant="outline" className="text-destructive">Discrepancy reported</Badge>:w.validatedAt?<Badge variant="outline">Employee validated</Badge>:(w.status==='PENDING'||(w.status==='APPROVED'&&w.approvedByUserId!=null))?<Badge variant="outline" className="text-warning">Awaiting employee validation</Badge>:null}</div></div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">{[['Previous',number(w.previousReading)],['Current',number(w.currentReading)],['Usage',number(w.consumption)+' m³'],['Water charge',money(w.amount)]].map(([label,value])=><div key={label}><p className="text-xs text-muted-foreground">{label}</p><p className="font-medium">{value}</p></div>)}</div>
-      {w.consumption>60&&<p className="text-xs text-warning">High usage — independently verify before approval.</p>}
-      {r.validator&&<p className="text-xs text-muted-foreground">Validated by {r.validator}{w.validatedAt?' · '+new Date(w.validatedAt).toLocaleString():''}</p>}
+      {w.consumption>60&&<p className="text-xs text-warning">High usage — verify the physical reading and report any discrepancy.</p>}
+      {r.validator&&<p className="text-xs text-muted-foreground">{w.validationOutcome==='ISSUE_REPORTED'?'Issue reported by':'Validated by'} {r.validator}{w.validatedAt?' · '+new Date(w.validatedAt).toLocaleString():''}</p>}
+      {w.validationComment&&<p className="text-sm rounded-md border p-2 whitespace-pre-wrap break-words">Review comment: {w.validationComment}</p>}
+      {w.validationOutcome==='ISSUE_REPORTED'&&<p className="text-xs text-warning">Landlord reconciliation required. Approved amounts and invoices have not been changed.</p>}
       {r.approver&&<p className="text-xs text-muted-foreground">Approved by {r.approver}{w.approvedAt?' · '+new Date(w.approvedAt).toLocaleString():''}</p>}
       {w.rejectionReason&&<p className="text-xs text-warning">Return reason: {w.rejectionReason}</p>}
-      {tab==='review'&&<div className="flex flex-wrap gap-2">
+      {(tab==='review'||(tab==='history'&&w.status==='APPROVED'))&&<div className="flex flex-wrap gap-2">
        {r.canValidate&&<Button size="sm" disabled={busy} onClick={()=>openDecision('VALIDATE',[w.id])}>Validate</Button>}
-       {r.canApprove&&<Button size="sm" disabled={busy} onClick={()=>openDecision('APPROVE',[w.id])}>Final approval</Button>}
+       {r.canFlag&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>openDecision('FLAG',[w.id])}>Report discrepancy</Button>}
+       {r.canApprove&&<Button size="sm" disabled={busy} onClick={()=>openDecision('APPROVE',[w.id])}>Approve</Button>}
        {r.canReturn&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>openDecision('RETURN',[w.id])}>Return</Button>}
       </div>}
      </div>})}
@@ -167,7 +172,8 @@ export function WaterWorkflowWorkspace(){
     </CardContent></Card>}
   </>}
   <Dialog open={settings} onOpenChange={v=>{if(!busy)setSettings(v);}}><DialogContent className="max-w-xl max-h-[85dvh] overflow-y-auto w-[calc(100%-2rem)]">
-   <DialogHeader><DialogTitle>Water tariff and employee access</DialogTitle><DialogDescription>Landlord settings for this property. Rates are locked after readings are submitted. Grant at least two different employees access.</DialogDescription></DialogHeader>
+   <DialogHeader><DialogTitle>Water tariff and employee access</DialogTitle><DialogDescription>Landlord settings for this property. Rates are locked after readings are submitted. Independent employee validation may occur before or after approval.</DialogDescription></DialogHeader>
+   <div className="rounded-md border p-3 text-sm"><span className="text-muted-foreground">Configuring property: </span><strong>{scope?.name}</strong></div>
    <div className="grid grid-cols-2 gap-2"><div><Label>Reading month</Label><Input type="month" max={data?.period} value={tariffPeriod} onChange={e=>{setTariffPeriod(e.target.value);setRate(e.target.value===data?.period&&data?.rate!=null?String(data.rate):'');}}/></div><div><Label>KES per m³</Label><Input type="number" step="0.0001" min="0.0001" value={rate} onChange={e=>setRate(e.target.value)}/></div></div>
    <Button disabled={busy||!rate||Number(rate)<=0||!tariffPeriod} onClick={()=>void saveTariff()}>Save tariff</Button>
    <div className="space-y-2"><h3 className="font-semibold text-sm">Assigned employees</h3>
@@ -177,10 +183,11 @@ export function WaterWorkflowWorkspace(){
    </div><DialogFooter><Button variant="outline" disabled={busy} onClick={()=>setSettings(false)}>Done</Button></DialogFooter>
   </DialogContent></Dialog>
   <Dialog open={!!confirmation} onOpenChange={v=>{if(!v&&!busy)setConfirmation(null);}}><DialogContent>
-   <DialogHeader><DialogTitle>{confirmation?.action==='VALIDATE'?'Validate readings?':confirmation?.action==='APPROVE'?'Give final approval?':'Return for correction?'}</DialogTitle>
-    <DialogDescription>{confirmation?.ids.length} reading(s). {confirmation?.action==='APPROVE'?'This authorizes billing and updates the meter balance.':confirmation?.action==='VALIDATE'?'This forwards the readings to the landlord; it does not authorize billing.':'The maker must correct and submit the reading for fresh validation.'}</DialogDescription></DialogHeader>
-   {confirmation?.action==='RETURN'&&<div className="space-y-1"><Label htmlFor="water-return-reason">Correction reason</Label><Textarea id="water-return-reason" maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></div>}
-   <DialogFooter><Button variant="outline" disabled={busy} onClick={()=>setConfirmation(null)}>Cancel</Button><Button disabled={busy||confirmation?.action==='RETURN'&&!reason.trim()} onClick={()=>void decide()}>{busy?'Processing…':'Confirm'}</Button></DialogFooter>
+   <DialogHeader><DialogTitle>{confirmation?.action==='VALIDATE'?'Validate readings?':confirmation?.action==='FLAG'?'Report discrepancy?':confirmation?.action==='APPROVE'?'Approve readings?':'Return for correction?'}</DialogTitle>
+    <DialogDescription>{confirmation?.ids.length} reading(s). {confirmation?.action==='APPROVE'?'This authorizes billing and updates the meter balance.':confirmation?.action==='VALIDATE'?'This records your independent check. It does not change approval, meter balances or invoices.':confirmation?.action==='FLAG'?'The landlord will be notified. Approval, meter balance and any invoice remain unchanged.':'The maker must correct and resubmit the reading.'}</DialogDescription></DialogHeader>
+   {unvalidatedApproval&&<p className="rounded-md border p-3 text-sm text-warning">Some selected readings have not been independently validated. You can approve now; another employee may validate afterward.</p>}
+   {confirmation&&confirmation.action!=='APPROVE'&&<div className="space-y-1"><Label htmlFor="water-return-reason">{confirmation.action==='VALIDATE'?'Validation comment (optional)':confirmation.action==='FLAG'?'Discrepancy details (required)':'Correction reason (required)'}</Label><Textarea id="water-return-reason" maxLength={500} value={reason} onChange={e=>setReason(e.target.value)} placeholder="Add a comment where needed"/><p className="text-xs text-muted-foreground">{reason.length}/500</p></div>}
+   <DialogFooter><Button variant="outline" disabled={busy} onClick={()=>setConfirmation(null)}>Cancel</Button><Button disabled={busy||((confirmation?.action==='RETURN'||confirmation?.action==='FLAG')&&!reason.trim())} onClick={()=>void decide()}>{busy?'Processing…':'Confirm'}</Button></DialogFooter>
   </DialogContent></Dialog>
  </div>;
 }

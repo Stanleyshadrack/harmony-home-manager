@@ -47,6 +47,8 @@ export interface WaterReadingResponse {
   rejectionReason?: string;
   propertyId?:number;
   recordedByUserId?:number;
+  validationComment?:string|null;
+  validationOutcome?:'VALIDATED'|'ISSUE_REPORTED'|null;
   validatedByUserId?:number;
   validatedAt?:string;
   approvedByUserId?:number;
