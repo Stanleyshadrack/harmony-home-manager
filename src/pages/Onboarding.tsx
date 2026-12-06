@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -69,7 +69,9 @@ function readDocument(file: File): Promise<string> {
 export default function Onboarding() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const token = params.get("token")?.trim() ?? null;
+  const location = useLocation();
+  const privateToken = new URLSearchParams(location.hash.replace(/^#/,"")).get("token")?.trim();
+  const token = privateToken?.startsWith("mi_") ? privateToken : params.get("token")?.trim() ?? null;
   const managedInvitation = token?.startsWith("mi_") ?? false;
 
   const [loading, setLoading] = useState(true);

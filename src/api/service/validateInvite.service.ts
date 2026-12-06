@@ -18,6 +18,9 @@ export type InviteValidationResponse = {
 };
 
 export const validateInvite = async (token: string) => {
+  if(token.startsWith("mi_")) return apiRequest<{token:string},InviteValidationResponse>({
+    path:"/api/auth/validate-managed-invite", method:"POST", body:{token}, retry:false,
+  });
   return apiRequest<null, InviteValidationResponse>({
     path: `${API_PATHS.AUTH_INVITE_VALIDATE}?token=${encodeURIComponent(token)}`,
     method: "GET",

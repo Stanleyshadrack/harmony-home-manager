@@ -109,7 +109,7 @@ export async function apiRequest<TReq, TRes>({
     "/api/auth/managed/activation/begin", "/api/auth/managed/activation/finish", "/api/auth/managed/login", "/api/auth/managed/refresh",
     "/api/auth/login", "/api/auth/google", "/api/auth/google/config", "/api/auth/verify-mfa", "/api/auth/resend-otp",
     "/api/auth/refresh", "/api/auth/password-reset/request",
-    "/api/auth/password-reset/confirm", "/api/auth/validate",
+    "/api/auth/password-reset/confirm", "/api/auth/validate", "/api/auth/validate-managed-invite",
     "/api/auth/validate-set-password", "/api/auth/onboarding",
     "/api/auth/set-password", "/api/auth/force-password-change",
   ];
