@@ -104,11 +104,14 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
 
   const selectedScope=scopes.find(scope=>scope.landlordId===landlordId);
   const properties = options.properties.filter(p =>
-    managed ? selectedScope!==undefined && p.companyId===selectedScope.companyId :
+    managed ? selectedScope!==undefined && p.companyId===selectedScope.companyId && (selectedScope.propertyIds??[]).includes(p.id) :
     role !== "LANDLORD" || effectiveCompanyId === null || p.companyId === effectiveCompanyId
   );
 
-  const availableUnits = options.units.filter(u => propertyIds.includes(u.propertyId));
+  const selectedProperties=propertyIds.filter(id=>properties.some(p=>p.id===id));
+  const availableUnits = options.units.filter(u => selectedProperties.includes(u.propertyId));
+  const managedScopeInvalid=managed&&(!selectedScope||!Array.isArray(selectedScope.propertyIds)||selectedProperties.length!==propertyIds.length);
+  const selectedUnitValid=unitId!==null&&availableUnits.some(u=>u.id===unitId);
 
   function selectRole(next: Role) {
     setRole(next);
@@ -134,11 +137,15 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
       toast.error("Enter a valid email address");
       return;
     }
-    if (role !== "LANDLORD" && !propertyIds.length) {
+    if(managedScopeInvalid){
+      toast.error("Select properties assigned to the chosen landlord. Refresh invitation options if the assignment has changed.");
+      return;
+    }
+    if (role !== "LANDLORD" && !selectedProperties.length) {
       toast.error("Select an assigned property");
       return;
     }
-    if (role === "TENANT" && !unitId) {
+    if (role === "TENANT" && !selectedUnitValid) {
       toast.error("Select a vacant unit for this tenant");
       return;
     }
@@ -155,7 +162,7 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
     setPrivateInvite(null);
     try {
       if(managed && role!=="LANDLORD" && landlordId!==null) {
-        const result=await managedInvitationApi.create({role,landlordId,apartmentIds:propertyIds,unitId:role==="TENANT"?unitId:undefined});
+        const result=await managedInvitationApi.create({role,landlordId,apartmentIds:selectedProperties,unitId:role==="TENANT"?unitId:undefined});
         setPrivateInvite(result);
         toast.success("Private invitation created; no email was sent");
       } else {
@@ -174,6 +181,7 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
       await refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Invitation could not be sent");
+      if(managed){setPropertyIds([]);setUnitId(null);await refresh();}
     } finally {
       setWorking(false);
     }
@@ -260,7 +268,7 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
               <SelectTrigger><SelectValue placeholder="Select landlord" /></SelectTrigger>
               <SelectContent>{scopes.map(scope=><SelectItem key={scope.landlordId} value={String(scope.landlordId)}>{scope.label}</SelectItem>)}</SelectContent>
             </Select>
-            <p className="text-xs text-muted-foreground">Choose properties belonging to this landlord. The system allocates the next available identity when you create the invitation.</p>
+            <p className="text-xs text-muted-foreground">Only properties assigned to this landlord can be selected. The system allocates the next available identity when you create the invitation.</p>
           </div>}
           <div className="space-y-1">
             <Label>User role</Label>
@@ -305,7 +313,7 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
               </p>
             )}
             {!properties.length && <p className="text-sm text-muted-foreground">
-              {role === "LANDLORD" ? "No properties in this company yet. You can still send the invitation." : "No available properties."}
+              {managed ? !selectedScope?"Select a landlord first.":!Array.isArray(selectedScope.propertyIds)?"Update or restart the backend to load landlord property assignments.":"No eligible properties are assigned to this landlord." : role === "LANDLORD" ? "No properties in this company yet. You can still send the invitation." : "No available properties."}
             </p>}
             {properties.map(property => (
               <label key={property.id} className="flex items-center gap-2 text-sm">
@@ -330,7 +338,7 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
-            <Button type="submit" disabled={working || loading || (managed && (!managedAvailable || !landlordId)) || (role === "LANDLORD" ? effectiveCompanyId === null : !propertyIds.length || (role === "TENANT" && !unitId))}>
+            <Button type="submit" disabled={working || loading || managedScopeInvalid || (managed && (!managedAvailable || !landlordId)) || (role === "LANDLORD" ? effectiveCompanyId === null : !selectedProperties.length || (role === "TENANT" && !selectedUnitValid))}>
               {working ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <UserPlus className="h-4 w-4 mr-2" />}
               {managed?"Create private invitation":"Send invitation"}
             </Button>
