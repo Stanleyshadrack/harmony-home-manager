@@ -1,3 +1,4 @@
+import { PasskeyPanel } from '@/components/settings/PasskeyPanel';
 import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
@@ -318,6 +319,7 @@ export default function Settings() {
         </TabsContent>
         {user?.role === "landlord" && <TabsContent value="colors" className="max-w-4xl"><LandlordColorPreferences /></TabsContent>}
         <TabsContent value="security" className="space-y-5">
+          <PasskeyPanel />
         <IdleLockPreferences />
         <Card><CardHeader><CardTitle>Account security</CardTitle>
           <CardDescription>Security is enforced by the server. Super Admin sign-in requires the configured email verification flow. This screen does not create or revoke login sessions or enable an authenticator app.</CardDescription>

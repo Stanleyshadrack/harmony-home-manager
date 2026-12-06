@@ -33,6 +33,7 @@ export interface User {
 export interface UserWithRole extends User {
   role: UserRole;
   isApproved?: boolean;
+  managedAuth?: boolean;
 }
 
 interface AuthContextType {
@@ -92,6 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email: decoded.identityVersion === 2 ? decoded.email! : decoded.sub,
       role,
       isApproved: true,
+      managedAuth: decoded.managedMfa === true,
     };
   }, []);
 

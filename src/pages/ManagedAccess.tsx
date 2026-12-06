@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { beginActivation,finishActivation,managedLogin,type Enrollment } from '@/lib/managedAuth';
 import { Building2 } from 'lucide-react';
+import { passkeysEnabled, signInWithPasskey } from '@/lib/passkeys';
 
 export default function ManagedAccess({activation=false}:{activation?:boolean}){
   const [email,setEmail]=useState('');
@@ -20,6 +21,7 @@ export default function ManagedAccess({activation=false}:{activation?:boolean}){
   const [confirmation,setConfirmation]=useState('');
   const [factor,setFactor]=useState('');
   const [recovery,setRecovery]=useState(false);
+  const [passkey,setPasskey]=useState(false);
   const [enrollment,setEnrollment]=useState<Enrollment|null>(null);
   const [codes,setCodes]=useState<string[]|null>(null);
   const [busy,setBusy]=useState(false);
@@ -37,7 +39,7 @@ export default function ManagedAccess({activation=false}:{activation?:boolean}){
         const result=await finishActivation({...request,password,code:factor});
         setCodes(result.recoveryCodes);setEnrollment(null);setCredential('');setPassword('');setConfirmation('');setFactor('');
       }else{
-        const tokens=await managedLogin({email:request.email,password,factor,recovery});
+        const tokens=passkey?await signInWithPasskey(request.email,password):await managedLogin({email:request.email,password,factor,recovery});
         const claims=jwtDecode<JwtPayload>(tokens.accessToken);
         const homes:Record<string,string>={super_admin:'/admin-portal',landlord:'/dashboard',employee:'/employee-portal',tenant:'/tenant-portal'};
         if(!homes[String(claims.role).toLowerCase()])throw new Error('Invalid login');
@@ -60,8 +62,9 @@ export default function ManagedAccess({activation=false}:{activation?:boolean}){
           <div className="space-y-1"><Label htmlFor="managed-password">{activation?'New password':'Password'}</Label><Input id="managed-password" type="password" autoComplete={activation?'new-password':'current-password'} required minLength={activation?12:undefined} maxLength={72} value={password} onChange={e=>setPassword(e.target.value)}/></div>
           {activation&&<><div className="space-y-1"><Label htmlFor="password-confirm">Confirm password</Label><Input id="password-confirm" type="password" required autoComplete="new-password" value={confirmation} onChange={e=>setConfirmation(e.target.value)}/></div>
           {enrollment&&<div className="space-y-2 rounded-md border p-3"><p className="text-sm">Scan this QR code with your authenticator application, or enter the setup key manually.</p><img className="mx-auto w-48 h-48 bg-white" alt="Authenticator enrollment QR code" src={enrollment.qrImage}/><p className="break-all font-mono text-sm select-all">{enrollment.secret}</p></div>}</>}
-          {!activation&&<label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={recovery} onChange={e=>{setRecovery(e.target.checked);setFactor('')}}/>Use a recovery code</label>}
-          <div className="space-y-1"><Label htmlFor="factor">{recovery?'Recovery code':'Six-digit authenticator code'}</Label><Input id="factor" required autoComplete="one-time-code" inputMode={recovery?'text':'numeric'} pattern={recovery?undefined:'[0-9]{6}'} maxLength={recovery?128:6} value={factor} onChange={e=>setFactor(e.target.value)} /></div>
+          {!activation&&passkeysEnabled&&<label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={passkey} onChange={e=>{setPasskey(e.target.checked);setRecovery(false);setFactor('')}}/>Use a registered passkey</label>}
+          {!activation&&!passkey&&<label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={recovery} onChange={e=>{setRecovery(e.target.checked);setFactor('')}}/>Use a recovery code</label>}
+          {!passkey&&<div className="space-y-1"><Label htmlFor="factor">{recovery?'Recovery code':'Six-digit authenticator code'}</Label><Input id="factor" required autoComplete="one-time-code" inputMode={recovery?'text':'numeric'} pattern={recovery?undefined:'[0-9]{6}'} maxLength={recovery?128:6} value={factor} onChange={e=>setFactor(e.target.value)} /></div>}
         </>}
         {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
         <Button className="w-full" disabled={busy} type="submit">{busy?'Verifying…':activation?(enrollment?'Complete activation':'Verify activation credential'):'Sign in'}</Button>
