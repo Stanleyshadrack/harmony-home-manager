@@ -33,10 +33,19 @@ export type InviteSummary = {
   email: string;
   role: InviteUserPayload["role"];
   expiresAt: string | null;
-  status: "PENDING" | "EXPIRED" | "REVOKED";
+  status: "PENDING" | "EXPIRED" | "REVOKED" | "COMPLETED";
   managed?: boolean;
 };
 
+export type InvitationHistory = {
+  originalUserId:number;
+  email:string;
+  role:InviteUserPayload["role"];
+  managed:boolean;
+  revokedAt:string;
+  disposition:"DELETED"|"ARCHIVED";
+};
+export type RevocationResult = { disposition:"DELETED"|"ARCHIVED" };
 type ApiSuccess = { status: number; message: string; timestamp: string };
 
 export const inviteUserService = (payload: InviteUserPayload) =>
@@ -56,8 +65,11 @@ export const invitationApi = {
   resend: (id: number) => apiRequest<null, ApiSuccess>({
     path: `/api/auth/invitations/${id}/resend`, method: "POST",
   }),
-  revoke: (id: number) => apiRequest<null, ApiSuccess>({
-    path: `/api/auth/invitations/${id}`, method: "DELETE",
+  history: () => apiRequest<null, InvitationHistory[]>({
+    path:"/api/auth/invitations/history",method:"GET",
+  }),
+  revoke: (id: number) => apiRequest<null, RevocationResult>({
+    path: `/api/auth/invitations/${id}`, method: "DELETE",retry:false,
   }),
 };
 

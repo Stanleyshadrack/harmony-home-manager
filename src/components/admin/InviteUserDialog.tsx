@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import type { UserRole } from "@/contexts/AuthContext";
-import { inviteUserService, invitationApi, type InviteOptions, type InviteSummary, type InviteUserPayload, managedInvitationApi, type PrivateInvitation } from "@/api/service/invite.user.service.api";
+import { inviteUserService, invitationApi, type InviteOptions, type InviteSummary, type InvitationHistory, type InviteUserPayload, managedInvitationApi, type PrivateInvitation } from "@/api/service/invite.user.service.api";
 import { listIdentityScopes, type IdentityScope } from "@/lib/identityPool";
 
 type Role = InviteUserPayload["role"];
@@ -38,17 +39,24 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
   const [companyId, setCompanyId] = useState<number | null>(null);
   const [options, setOptions] = useState<InviteOptions>({ properties: [], units: [], companies: [] });
   const [invitations, setInvitations] = useState<InviteSummary[]>([]);
+  const [history,setHistory] = useState<InvitationHistory[]>([]);
+  const [inviteFilter,setInviteFilter] = useState<"OPEN"|"PENDING"|"EXPIRED"|"COMPLETED"|"HISTORY">("OPEN");
+  const [revokeTarget,setRevokeTarget] = useState<InviteSummary|null>(null);
+  const visibleInvites = invitations.filter(inv => inviteFilter==="OPEN"
+    ? inv.status==="PENDING"||inv.status==="EXPIRED"
+    : inviteFilter==="HISTORY"?inv.status==="REVOKED":inv.status===inviteFilter);
   const [loading, setLoading] = useState(false);
   const [working, setWorking] = useState(false);
 
   async function refresh() {
     setLoading(true);
     try {
-      const [available, existing] = await Promise.all([
-        invitationApi.options(), invitationApi.list(),
+      const [available, existing, revoked] = await Promise.all([
+        invitationApi.options(), invitationApi.list(), invitationApi.history(),
       ]);
       setOptions(available);
       setInvitations(existing);
+      setHistory(revoked);
       if(managedFlag) {
         try {
           const capability=await managedInvitationApi.available();
@@ -70,6 +78,8 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
   useEffect(() => {
     if (open) {
       setRole(initialRole ?? "TENANT");
+      setInviteFilter("OPEN");
+      setRevokeTarget(null);
       setEmail("");
       setMethod("EMAIL");
       setPrivateInvite(null);
@@ -82,6 +92,7 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
       void refresh();
     } else {
       setPrivateInvite(null);
+      setRevokeTarget(null);
     }
   }, [open, initialRole, inviterRole]);
 
@@ -176,10 +187,16 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
         const result=await managedInvitationApi.reissue(invitation.id);
         setPrivateInvite(result);
         toast.success("New private link issued; the old link is invalid");
+      } else if(task==="resend") {
+        await invitationApi.resend(invitation.id);
+        toast.success("Invitation resent");
       } else {
-        if (task === "resend") await invitationApi.resend(invitation.id);
-        else await invitationApi.revoke(invitation.id);
-        toast.success(task === "resend" ? "Invitation resent" : "Invitation revoked");
+        const result=await invitationApi.revoke(invitation.id);
+        setInvitations(previous=>previous.filter(item=>item.id!==invitation.id));
+        setRevokeTarget(null);
+        toast.success(result.disposition==="DELETED"
+          ?"Invitation revoked and unused account deleted"
+          :"Invitation revoked; account archived to preserve history");
       }
       await refresh();
     } catch (error) {
@@ -195,7 +212,8 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
        { value: "LANDLORD", label: "Landlord" }];
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <>
+    <Dialog open={open} onOpenChange={value=>{if(!working)onOpenChange(value);}}>
       <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Invite user</DialogTitle>
@@ -319,23 +337,57 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
           </DialogFooter>
         </form>
 
-        <div className="border-t pt-3 space-y-2">
+        <div className="border-t pt-3 space-y-3">
           <h3 className="text-sm font-semibold">Existing invitations</h3>
-          {!invitations.length && <p className="text-sm text-muted-foreground">No pending or expired invitations.</p>}
-          {invitations.map(inv => (
+          <div className="flex flex-wrap gap-1" role="group" aria-label="Invitation status filter">
+            {([{value:"OPEN",label:"Open"},{value:"PENDING",label:"Pending"},{value:"EXPIRED",label:"Expired"},{value:"COMPLETED",label:"Completed"},{value:"HISTORY",label:"History"}] as const).map(filter=>
+              <Button key={filter.value} type="button" size="sm" variant={inviteFilter===filter.value?"secondary":"ghost"}
+                aria-pressed={inviteFilter===filter.value} onClick={()=>setInviteFilter(filter.value)}>{filter.label}</Button>)}
+          </div>
+          {!loading && !visibleInvites.length && (inviteFilter!=="HISTORY"||!history.length) &&
+            <p className="text-sm text-muted-foreground">{inviteFilter==="OPEN"?"No pending or expired invitations.":inviteFilter==="HISTORY"?"No revocation history.":"No invitations in this status."}</p>}
+          {visibleInvites.map(inv => (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm" key={inv.id}>
-              <div><div className="font-medium">{inv.email}</div>
-                <div className="text-muted-foreground">{inv.role} · {inv.status}</div>
+              <div className="min-w-0"><div className="font-medium break-all">{inv.email}</div>
+                <div className="text-muted-foreground">{inv.role} · {inv.status==="COMPLETED"?"Onboarding submitted":inv.status==="REVOKED"?"Previously revoked":inv.status}</div>
               </div>
-              <div className="flex gap-2">
-                <Button size="sm" variant="outline" disabled={working || (inv.managed&&!managedAvailable)} onClick={() => action(inv, "resend")}>{inv.managed?"Reissue private link":"Resend"}</Button>
-                {inv.status !== "REVOKED" && <Button size="sm" variant="destructive" disabled={working || (inv.managed&&!managedAvailable)}
-                  onClick={() => action(inv, "revoke")}>Revoke</Button>}
-              </div>
+              {inv.status!=="COMPLETED" && <div className="flex gap-2">
+                {inv.status!=="REVOKED" && <Button size="sm" variant="outline" disabled={working || (inv.managed&&!managedAvailable)} onClick={() => action(inv, "resend")}>{inv.managed?"Reissue private link":"Resend"}</Button>}
+                <Button size="sm" variant="destructive" disabled={working}
+                  onClick={()=>setRevokeTarget(inv)}>{inv.status==="REVOKED"?"Remove unused account":"Revoke"}</Button>
+              </div>}
             </div>
           ))}
+          {inviteFilter==="HISTORY" && history.map(item=>(
+            <div className="rounded border p-2 text-sm" key={"history-"+item.originalUserId}>
+              <div className="font-medium break-all">{item.email}</div>
+              <div className="text-muted-foreground">{item.role} · Revoked · {item.disposition==="DELETED"?"Account deleted":"Account archived"}</div>
+              <div className="text-xs text-muted-foreground">{new Date(item.revokedAt).toLocaleString()}{item.managed?" · System-managed identity":""}</div>
+            </div>
+          ))}
+          {inviteFilter==="HISTORY"&&history.length>=200&&<p className="text-xs text-muted-foreground">Showing the latest 200 revocations.</p>}
         </div>
       </DialogContent>
     </Dialog>
+    <AlertDialog open={revokeTarget!==null} onOpenChange={value=>{if(!value&&!working)setRevokeTarget(null);}}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{revokeTarget?.status==="REVOKED"?"Remove previously revoked invitation?":"Revoke invitation?"}</AlertDialogTitle>
+          <AlertDialogDescription className="space-y-2">
+            <span className="block font-medium break-all">{revokeTarget?.email}</span>
+            <span className="block">This permanently cancels the invitation. The link stops working and the unused account is deleted if it has no dependent records. Accounts with history are archived instead. The revocation is recorded.</span>
+            {revokeTarget?.managed&&<span className="block">The reserved system identity returns to the available pool. Its original ownership record is retained.</span>}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={working}>Cancel</AlertDialogCancel>
+          <Button variant="destructive" disabled={working||!revokeTarget} onClick={()=>{if(revokeTarget)void action(revokeTarget,"revoke");}}>
+            {working?<Loader2 className="h-4 w-4 mr-2 animate-spin" />:null}
+            {revokeTarget?.status==="REVOKED"?"Remove invitation":"Revoke invitation"}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }
