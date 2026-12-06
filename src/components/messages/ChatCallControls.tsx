@@ -1,3 +1,4 @@
+import { ApiHttpError } from '@/api/https';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -231,7 +232,8 @@ export function ChatCallControls({ conversation, conversations, onSelectConversa
           lastSignal.current = Math.max(lastSignal.current, signal.sequence);
         }
       } catch (error) {
-        if (!disposed) setPhase(error instanceof Error ? error.message : 'Call signaling unavailable');
+        if (!disposed && error instanceof ApiHttpError && [401,403,404].includes(error.status)) { resetMedia(); toast.info('Call access has ended'); }
+        else if (!disposed) setPhase('Call signaling unavailable');
       } finally { polling.current = false; }
     };
     void sync();

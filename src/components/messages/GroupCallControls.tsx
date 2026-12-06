@@ -1,3 +1,4 @@
+import { ApiHttpError } from '@/api/https';
 import { useEffect, useRef, useState } from 'react';
 import { Phone, Video, PhoneOff, Mic, MicOff, VideoOff, UsersRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -257,7 +258,7 @@ export function GroupCallControls({ conversation, conversations, onSelectConvers
       } catch (error) {
         if (!cancelled) {
           const message = error instanceof Error ? error.message : 'Call disconnected';
-          if (message.includes('no longer active')) {
+          if ((error instanceof ApiHttpError && [401,403,404].includes(error.status)) || message.includes('no longer active')) {
             reset();
             toast.info('The group call has ended');
           } else setPhase(message);
