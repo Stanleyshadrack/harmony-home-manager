@@ -3,6 +3,7 @@ import type { ChatContact, Conversation, Message, NewConversationData } from '@/
 
 const ROOT = '/api/chat';
 
+export type ChatDevice = {deviceId:string;publicKey:string;label:string;status:'ACTIVE'|'PENDING'|'EXPIRED'|'REVOKED';createdAt:string};
 export const chatApi = {
   contacts: (search = '') =>
     apiRequest<null, ChatContact[]>({
@@ -74,9 +75,13 @@ export const chatApi = {
       path: `${ROOT}/keys/me`, method: 'PUT', body: { publicKey },
     }),
 
+  devices:()=>apiRequest<null,ChatDevice[]>({path:`${ROOT}/devices`,method:'GET'}),
+  requestDevice:(body:{deviceId:string;publicKey:string;label:string})=>apiRequest<typeof body,ChatDevice>({path:`${ROOT}/devices`,method:'POST',body,retry:false}),
+  deviceChallenge:(id:string,body:{approverId:string;operation:'APPROVE'|'REVOKE'})=>apiRequest<typeof body,{id:string;ephemeralPublicKey:string}>({path:`${ROOT}/devices/${id}/challenge`,method:'POST',body,retry:false}),
+  confirmDevice:(id:string,body:{challengeId:string;proof:string})=>apiRequest<typeof body,ChatDevice[]>({path:`${ROOT}/devices/${id}/confirm`,method:'POST',body,retry:false}),
   recipientKeys: (id: number) =>
-    apiRequest<null, Array<{ userId: number; publicKey: string | null }>>({
-      path: `${ROOT}/conversations/${id}/keys`, method: 'GET',
+    apiRequest<null, Array<{ userId: number; publicKey: string | null; deviceId?:string|null }>>({
+      path: `${ROOT}/conversations/${id}/device-keys`, method: 'GET',
     }),
 
   enableE2EE: (id: number) =>
@@ -86,7 +91,7 @@ export const chatApi = {
 
   sendEncrypted: (id: number, payload: {
     ciphertext: string; cipherIv: string; ephemeralPublicKey: string;
-    recipientKeys: Array<{userId:number; wrappedKey:string; wrapIv:string}>;
+    recipientKeys: Array<{userId:number; wrappedKey:string; wrapIv:string; deviceId?:string|null}>;
     forwarded: boolean;
   }) =>
     apiRequest<typeof payload, Message>({
@@ -96,7 +101,7 @@ export const chatApi = {
 
   sendEncryptedFile: (id: number, payload: {
     ciphertext: string; cipherIv: string; ephemeralPublicKey: string;
-    recipientKeys: Array<{userId:number; wrappedKey:string; wrapIv:string}>;
+    recipientKeys: Array<{userId:number; wrappedKey:string; wrapIv:string; deviceId?:string|null}>;
     forwarded: boolean;
   }, encryptedFile: File) => {
     const data = new FormData();
