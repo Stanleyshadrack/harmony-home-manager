@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
-import { identityStatuses, listIdentityScopes, listIdentities, generateIdentities, reserveIdentity, changeUnassignedIdentity, identityHistory, type GenerateIdentities, type PoolIdentity } from '@/lib/identityPool';
+import { identityStatuses, listIdentityScopes, listIdentities, generateIdentities, reserveIdentity, changeUnassignedIdentity, identityHistory, getMigrationPreview, type GenerateIdentities, type PoolIdentity } from '@/lib/identityPool';
 
 const readable = (s:string) => s.charAt(0)+s.slice(1).toLowerCase();
 const selectStyle = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
@@ -43,6 +43,7 @@ export default function IdentityPool() {
     }else await changeUnassignedIdentity(a.identity.id,a.kind);
   },onSuccess:()=>{toast.success('Identity pool updated.');void qc.invalidateQueries({queryKey:key});},onError:()=>toast.error('Unable to confirm the change. Refresh the identity register before retrying.')});
   const history=useQuery({queryKey:[...key,'history',historyId],queryFn:()=>identityHistory(historyId!),enabled:historyId!==null,retry:false});
+  const preview=useQuery({queryKey:[...key,'migration-preview'],queryFn:getMigrationPreview,enabled:user?.role==='super_admin',retry:false});
   const data=identities.data;
   return <DashboardLayout title="Identity Management">
     <div className="space-y-5">
@@ -54,6 +55,19 @@ export default function IdentityPool() {
         <Card><CardHeader><CardTitle className="text-sm">Total identities</CardTitle></CardHeader><CardContent className="text-2xl font-semibold">{data?Object.values(data.counts).reduce((a,b)=>a+b,0):'—'}</CardContent></Card>
         {identityStatuses.map(s=><Card key={s}><CardHeader><CardTitle className="text-sm">{readable(s)}</CardTitle></CardHeader><CardContent className="text-2xl font-semibold">{data?data.counts[s]:'—'}</CardContent></Card>)}
       </div>}
+      {user?.role==='super_admin'&&<Card><CardHeader><CardTitle>Migration preview</CardTitle></CardHeader><CardContent className="space-y-3">
+        <p className="text-sm text-muted-foreground">Read-only assessment. Existing sign-in and permissions are unchanged.</p>
+        {preview.isPending?<p>Loading migration assessment…</p>:preview.isError?<p role="alert">Unable to load migration assessment.</p>:preview.data&&<>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{[
+            ['Users without assigned identities',preview.data.unmappedCurrentIdentities],
+            ['Existing business-domain addresses',preview.data.existingDomainAddresses],
+            ['Employee titles needing review',preview.data.employeeTitlesNeedingReview]
+          ].map(([name,value])=><div key={String(name)} className="rounded-md border p-3"><p className="text-sm text-muted-foreground">{name}</p><p className="text-xl font-semibold">{value}</p></div>)}</div>
+          <div className="grid gap-4 sm:grid-cols-2"><div><h3 className="font-medium">Existing users by role</h3>{preview.data.userCounts.map(u=><p key={u.role} className="text-sm">{u.role.replaceAll('_',' ')}: {u.count}</p>)}</div>
+          <div><h3 className="font-medium">Recognized employee categories</h3>{preview.data.categoryCounts.map(c=><p key={c.category_code} className="text-sm">{c.category_code.replaceAll('_',' ')}: {c.count}</p>)}</div></div>
+          <Button variant="outline" disabled={preview.isFetching} onClick={()=>void preview.refetch()}>Refresh assessment</Button>
+        </>}
+      </CardContent></Card>}
       <Card><CardHeader><CardTitle>Generate available identities</CardTitle></CardHeader><CardContent className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="space-y-1"><Label htmlFor="identity-scope">Landlord</Label><select id="identity-scope" className={selectStyle} value={scope} onChange={e=>setScope(e.target.value)} disabled={scopes.isPending||scopes.isError||mutation.isPending}><option value="">Select landlord</option>{scopes.data?.map(s=><option key={s.landlordId} value={s.landlordId}>{s.label}</option>)}</select></div>

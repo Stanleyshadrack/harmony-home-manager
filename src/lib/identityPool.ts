@@ -29,3 +29,14 @@ export function changeUnassignedIdentity(id:number,action:'release-reservation'|
 export function identityHistory(id:number) {
   return apiRequest<never,IdentityHistory[]>({path:'/api/identity-pool/'+id+'/history',method:'GET'});
 }
+
+export type MigrationPreview = {
+  userCounts:{role:string;count:number}[];
+  categoryCounts:{category_code:string;count:number}[];
+  employeeTitlesNeedingReview:number;
+  unmappedCurrentIdentities:number;
+  existingDomainAddresses:number;
+};
+export function getMigrationPreview() {
+  return apiRequest<never,MigrationPreview>({path:'/api/identity-pool/migration-preview',method:'GET'});
+}
