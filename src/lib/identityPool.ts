@@ -40,3 +40,18 @@ export type MigrationPreview = {
 export function getMigrationPreview() {
   return apiRequest<never,MigrationPreview>({path:'/api/identity-pool/migration-preview',method:'GET'});
 }
+
+export type StagedOwner = {userId:number;name:string;role:string};
+export type Ownership = {userId:number;assignedAt:string;releasedAt:string|null};
+export function migrationCandidates(id:number,query:string) {
+  return apiRequest<never,StagedOwner[]>({path:'/api/identity-pool/'+id+'/candidates?'+new URLSearchParams({query}),method:'GET'});
+}
+export function getOwnership(id:number) {
+  return apiRequest<never,Ownership[]>({path:'/api/identity-pool/'+id+'/ownership',method:'GET'});
+}
+export function stageAssignment(id:number,userId:number) {
+  return apiRequest<{userId:number},void>({path:'/api/identity-pool/'+id+'/stage-assignment',method:'POST',body:{userId},retry:false});
+}
+export function cancelStagedAssignment(id:number) {
+  return apiRequest<never,void>({path:'/api/identity-pool/'+id+'/cancel-staged-assignment',method:'POST',retry:false});
+}

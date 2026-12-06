@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
-import { identityStatuses, listIdentityScopes, listIdentities, generateIdentities, reserveIdentity, changeUnassignedIdentity, identityHistory, getMigrationPreview, type GenerateIdentities, type PoolIdentity } from '@/lib/identityPool';
+import { identityStatuses, listIdentityScopes, listIdentities, generateIdentities, reserveIdentity, changeUnassignedIdentity, identityHistory, getMigrationPreview, migrationCandidates, getOwnership, stageAssignment, cancelStagedAssignment, type GenerateIdentities, type PoolIdentity } from '@/lib/identityPool';
 
 const readable = (s:string) => s.charAt(0)+s.slice(1).toLowerCase();
 const selectStyle = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
@@ -24,6 +24,10 @@ export default function IdentityPool() {
   const [count,setCount]=useState('1');
   const [confirm,setConfirm]=useState(false);
   const [action,setAction]=useState<{kind:'reserve'}|{kind:'release-reservation'|'retire';identity:PoolIdentity}|null>(null);
+  const [stageId,setStageId]=useState<number|null>(null);
+  const [candidateQuery,setCandidateQuery]=useState('');
+  const [candidateId,setCandidateId]=useState('');
+  const [assignmentConfirm,setAssignmentConfirm]=useState<'stage'|'cancel'|null>(null);
   const [historyId,setHistoryId]=useState<number|null>(null);
   const [reservation,setReservation]=useState('');
   const key=['identity-pool',user?.id] as const;
@@ -43,6 +47,13 @@ export default function IdentityPool() {
     }else await changeUnassignedIdentity(a.identity.id,a.kind);
   },onSuccess:()=>{toast.success('Identity pool updated.');void qc.invalidateQueries({queryKey:key});},onError:()=>toast.error('Unable to confirm the change. Refresh the identity register before retrying.')});
   const history=useQuery({queryKey:[...key,'history',historyId],queryFn:()=>identityHistory(historyId!),enabled:historyId!==null,retry:false});
+  const ownership=useQuery({queryKey:[...key,'ownership',stageId],queryFn:()=>getOwnership(stageId!),enabled:stageId!==null,retry:false});
+  const currentOwner=ownership.data?.find(o=>!o.releasedAt);
+  const candidates=useQuery({queryKey:[...key,'candidates',stageId,candidateQuery],queryFn:()=>migrationCandidates(stageId!,candidateQuery),enabled:stageId!==null&&ownership.isSuccess&&!currentOwner,retry:false});
+  const assignment=useMutation({mutationFn:async (kind:'stage'|'cancel')=>{
+    if(stageId===null)throw new Error('No identity selected');
+    if(kind==='stage')await stageAssignment(stageId,Number(candidateId));else await cancelStagedAssignment(stageId);
+  },onSuccess:()=>{toast.success('Migration assignment updated. Existing sign-in is unchanged.');setStageId(null);setCandidateId('');void qc.invalidateQueries({queryKey:key});},onError:()=>toast.error('Unable to confirm the assignment. Refresh before retrying.')});
   const preview=useQuery({queryKey:[...key,'migration-preview'],queryFn:getMigrationPreview,enabled:user?.role==='super_admin',retry:false});
   const data=identities.data;
   return <DashboardLayout title="Identity Management">
@@ -85,11 +96,27 @@ export default function IdentityPool() {
           <Input aria-label="Search identities" placeholder="Search email address" maxLength={255} value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}}/>
           <select className={selectStyle} aria-label="Filter by status" value={status} onChange={e=>{setStatus(e.target.value);setPage(0)}}><option value="">All statuses</option>{identityStatuses.map(s=><option key={s} value={s}>{readable(s)}</option>)}</select>
         </div>
-        {identities.isPending?<p role="status">Loading identities…</p>:data?.items.length===0?<p className="text-muted-foreground">No identities match your filters.</p>:<div className="space-y-2">{data?.items.map(i=><div key={i.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"><div className="min-w-0"><p className="break-all font-medium">{i.email}</p><p className="text-xs text-muted-foreground">{readable(i.role)} · Landlord {i.landlordId??'Platform'}</p></div><span className="rounded-full border px-2 py-1 text-xs">{readable(i.status)}</span><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={()=>setHistoryId(i.id)}>History</Button>{(i.role==='EMPLOYEE'||i.role==='TENANT')&&i.status==='RESERVED'&&<Button size="sm" variant="outline" disabled={transition.isPending} onClick={()=>setAction({kind:'release-reservation',identity:i})}>Release</Button>}{(i.role==='EMPLOYEE'||i.role==='TENANT')&&i.status==='AVAILABLE'&&<Button size="sm" variant="outline" disabled={transition.isPending} onClick={()=>setAction({kind:'retire',identity:i})}>Retire</Button>}</div></div>)}</div>}
+        {identities.isPending?<p role="status">Loading identities…</p>:data?.items.length===0?<p className="text-muted-foreground">No identities match your filters.</p>:<div className="space-y-2">{data?.items.map(i=><div key={i.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"><div className="min-w-0"><p className="break-all font-medium">{i.email}</p><p className="text-xs text-muted-foreground">{readable(i.role)} · Landlord {i.landlordId??'Platform'}</p></div><span className="rounded-full border px-2 py-1 text-xs">{readable(i.status)}</span><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={()=>setHistoryId(i.id)}>History</Button>{(i.role==='EMPLOYEE'||i.role==='TENANT')&&i.status==='RESERVED'&&<><Button size="sm" variant="outline" disabled={transition.isPending} onClick={()=>{setStageId(i.id);setCandidateQuery('');setCandidateId('')}}>Migration assignment</Button><Button size="sm" variant="outline" disabled={transition.isPending} onClick={()=>setAction({kind:'release-reservation',identity:i})}>Release</Button></>}{(i.role==='EMPLOYEE'||i.role==='TENANT')&&i.status==='AVAILABLE'&&<Button size="sm" variant="outline" disabled={transition.isPending} onClick={()=>setAction({kind:'retire',identity:i})}>Retire</Button>}</div></div>)}</div>}
         {data&&<div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm text-muted-foreground">{data.total} identities · Page {page+1}</span><div className="flex gap-2"><Button variant="outline" disabled={page===0||identities.isFetching} onClick={()=>setPage(p=>p-1)}>Previous</Button><Button variant="outline" disabled={(page+1)*data.size>=data.total||identities.isFetching} onClick={()=>setPage(p=>p+1)}>Next</Button></div></div>}
       </CardContent></Card>
+      {stageId!==null&&<Card><CardHeader><CardTitle>Stage identity assignment</CardTitle></CardHeader><CardContent className="space-y-3">
+        <p className="text-sm text-muted-foreground">This operation associates a reserved identity with an eligible existing user for migration. It does not activate the new login address or change credentials.</p>
+        <Button variant="outline" disabled={assignment.isPending} onClick={()=>setStageId(null)}>Close</Button>
+        {ownership.isPending?<p>Loading ownership…</p>:ownership.isError?<p role="alert">Unable to verify ownership.</p>:<>
+          {currentOwner?<div className="space-y-2"><p>Staged for user ID {currentOwner.userId}</p><Button variant="outline" disabled={assignment.isPending} onClick={()=>setAssignmentConfirm('cancel')}>Cancel staged assignment</Button></div>:<>
+            <Input aria-label="Find eligible accounts" placeholder="Search by name or user ID" maxLength={100} value={candidateQuery} onChange={e=>{setCandidateQuery(e.target.value);setCandidateId('')}}/>
+            {candidates.isPending?<p>Loading eligible users…</p>:candidates.isError?<p role="alert">Unable to load eligible users.</p>:<>
+              <select aria-label="Eligible account" className={selectStyle} value={candidateId} onChange={e=>setCandidateId(e.target.value)}><option value="">Choose eligible existing account</option>{candidates.data?.map(c=><option value={c.userId} key={c.userId}>{c.name||'User'} (ID {c.userId})</option>)}</select>
+              <Button disabled={!candidates.data?.some(c=>String(c.userId)===candidateId)||assignment.isPending} onClick={()=>setAssignmentConfirm('stage')}>Stage assignment</Button>
+            </>}
+          </>}
+          <h3 className="font-medium">Ownership history</h3>
+          {ownership.data?.length===0?<p className="text-sm text-muted-foreground">No previous assignments.</p>:ownership.data?.map((o,index)=><p key={index} className="text-sm">User {o.userId} · {new Date(o.assignedAt).toLocaleString()} · {o.releasedAt?'Released '+new Date(o.releasedAt).toLocaleString():'Current staging'}</p>)}
+        </>}
+      </CardContent></Card>}
       {historyId!==null&&<Card><CardHeader><CardTitle>Identity history</CardTitle></CardHeader><CardContent className="space-y-2"><Button variant="outline" onClick={()=>setHistoryId(null)}>Close history</Button>{history.isPending?<p>Loading…</p>:history.isError?<p role="alert">Unable to load identity history.</p>:history.data?.map((h,index)=><p className="text-sm" key={index}>{h.action.replaceAll('_',' ')} · {new Date(h.at).toLocaleString()} · Actor {h.actorId}</p>)}</CardContent></Card>}
     </div>
+    <AlertDialog open={assignmentConfirm!==null} onOpenChange={open=>{if(!open)setAssignmentConfirm(null)}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Confirm migration assignment</AlertDialogTitle><AlertDialogDescription>{assignmentConfirm==='stage'?'Record a pending assignment for the selected existing user, without enabling a new login.':'Cancel the staged assignment and return the unused address to the pool. Historical ownership remains recorded.'}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={assignment.isPending} onClick={()=>{if(assignmentConfirm)assignment.mutate(assignmentConfirm);setAssignmentConfirm(null)}}>Confirm</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     <AlertDialog open={action!==null} onOpenChange={open=>{if(!open)setAction(null)}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Confirm identity change</AlertDialogTitle><AlertDialogDescription>{action?.kind==='reserve'?'Reserve the next available identity for 24 hours. No user account or login will be changed.':action?.kind==='retire'?'Permanently retire this unused identity.':'Return this unassigned reservation to the available pool.'}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={transition.isPending} onClick={()=>{if(action)transition.mutate(action);setAction(null)}}>Confirm</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     <AlertDialog open={confirm} onOpenChange={setConfirm}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Generate available identities?</AlertDialogTitle><AlertDialogDescription>Generate {count} {role.toLowerCase()} identities for the selected landlord. These addresses will not be assigned to users or enabled for sign-in.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={!valid||mutation.isPending} onClick={()=>{if(valid)mutation.mutate(payload);setConfirm(false)}}>Generate</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </DashboardLayout>;
