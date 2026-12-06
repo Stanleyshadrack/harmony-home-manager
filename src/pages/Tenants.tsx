@@ -1,5 +1,6 @@
 import { ViewModeToggle, useViewMode } from '@/components/ui/view-mode-toggle';
 import { useState } from 'react';
+import {Link} from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Card, CardContent } from '@/components/ui/card';
@@ -165,6 +166,7 @@ const filteredTenants = tenants.filter((tenant) => {
           />
         </div>
 
+        {isLandlordOrAdmin && <Button variant="outline" asChild><Link to="/movements/history">Movements</Link></Button>}
         {isLandlordOrAdmin && (
           <Button onClick={() => setShowInviteDialog(true)}>
             <UserPlus className="h-4 w-4 mr-2" />

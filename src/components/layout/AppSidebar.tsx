@@ -39,6 +39,10 @@ import {
   ShieldCheck,
   UsersRound,
   History,
+  LogIn,
+  ArrowRightLeft,
+  CalendarClock,
+  ClipboardCheck,
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -78,6 +82,14 @@ const navigationGroups: NavGroup[] = [
     {url:'/units',icon:Home,roles:managers},
     {url:'/tenants',icon:Users,roles:managers},
     {url:'/employees',icon:UsersRound,roles:managers},
+  ]},
+  {id:'movements',label:'navigation.groups.movements',items:[
+    {url:'/movements/move-in',icon:LogIn,roles:['super_admin','landlord','tenant']},
+    {url:'/movements/move-out',icon:LogOut,roles:['super_admin','landlord','tenant']},
+    {url:'/movements/transfers',icon:ArrowRightLeft,roles:['super_admin','landlord','tenant']},
+    {url:'/movements/renewals',icon:CalendarClock,roles:['super_admin','landlord','tenant']},
+    {url:'/movements/inspections',icon:ClipboardCheck,roles:['super_admin','landlord','employee']},
+    {url:'/movements/history',icon:History,roles:['super_admin','landlord','tenant']},
   ]},
   {id:'finance',label:'navigation.groups.finance',items:[
     {url:'/billing',icon:CreditCard,roles:managers},
@@ -132,7 +144,7 @@ export function AppSidebar() {
   // The shared desktop/mobile menu uses the existing role and feature gates.
   const visibleGroups=navigationGroups.map(group=>({
     ...group,
-    items:group.items.filter(item=>item.roles.includes(userRole)&&(item.url!=='/maintenance'||allowed('MAINTENANCE_WORK'))),
+    items:group.items.filter(item=>item.roles.includes(userRole)&&(item.url!=='/maintenance'||allowed('MAINTENANCE_WORK'))&&(!user?.settlementOnly||item.url==='/movements/history')),
   })).filter(group=>group.items.length>0);
   const activeGroup=visibleGroups.find(group=>group.items.some(item=>matchesRoute(location.pathname,item.url)))?.id;
   const storageKey='propmanager.navigation.groups.v1:'+userRole+':'+(user?.id??'anonymous');

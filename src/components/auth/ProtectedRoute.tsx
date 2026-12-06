@@ -35,6 +35,7 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
     return <Navigate to="/auth" state={{ from: location }} replace />;
   }
 
+  if(user.role==='tenant'&&user.settlementOnly&&location.pathname!=='/movements/history')return <Navigate to="/movements/history" replace />;
   // Check if user's role is allowed for this route
   if (!allowedRoles.includes(user.role)) {
     // Redirect to user's default portal

@@ -34,6 +34,7 @@ export interface UserWithRole extends User {
   role: UserRole;
   isApproved?: boolean;
   managedAuth?: boolean;
+  settlementOnly?: boolean;
 }
 
 interface AuthContextType {
@@ -94,6 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       role,
       isApproved: true,
       managedAuth: decoded.managedMfa === true,
+      settlementOnly: decoded.settlementOnly === true,
     };
   }, []);
 
@@ -108,7 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       try {
         // The API may refresh an expired access token before returning /me.
-        const actual = await apiRequest<null, {id:number;email:string;role:string}>({
+        const actual = await apiRequest<null, {id:number;email:string;role:string;settlementOnly?:boolean}>({
           path: "/api/auth/me",
           method: "GET",
         });
@@ -124,7 +126,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         if (active) {
           localStorage.setItem('apartment:active-email', claims.email);
-          setUser(claims);
+          setUser({...claims,settlementOnly:actual.settlementOnly===true});
         }
       } catch (error) {
         // A request launched with a previous session must never clear tokens

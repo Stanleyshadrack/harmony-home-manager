@@ -240,14 +240,21 @@
       "communication": "Communication",
       "reports": "Reports",
       "administration": "Administration",
-      "account": "Account"
+      "account": "Account",
+      "movements": "Movements"
     },
     "roles": {
       "super_admin": "Super Admin",
       "landlord": "Landlord",
       "employee": "Employee",
       "tenant": "Tenant"
-    }
+    },
+    "moveIn": "Move-in",
+    "moveOut": "Move-out",
+    "transfers": "Transfers",
+    "leaseRenewals": "Lease Renewals",
+    "inspections": "Inspections",
+    "movementHistory": "Movement History"
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",

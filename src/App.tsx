@@ -22,6 +22,7 @@ import RecentActivities from "./pages/RecentActivities";
 import Properties from "./pages/Properties";
 import Units from "./pages/Units";
 import Tenants from "./pages/Tenants";
+import TenantMovements from "./pages/TenantMovements";
 import Billing from "./pages/Billing";
 import Maintenance from "./pages/Maintenance";
 import Messages from "./pages/Messages";
@@ -132,6 +133,7 @@ const App = () => (
                     </ProtectedRoute>
                   }
                 />
+                <Route path="/movements/:section" element={<ProtectedRoute allowedRoles={["super_admin","landlord","employee","tenant"]}><TenantMovements/></ProtectedRoute>}/>
                 <Route
                   path="/tenants"
                   element={

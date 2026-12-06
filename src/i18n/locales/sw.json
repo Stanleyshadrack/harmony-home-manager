@@ -240,14 +240,21 @@
       "communication": "Mawasiliano",
       "reports": "Ripoti",
       "administration": "Utawala",
-      "account": "Akaunti"
+      "account": "Akaunti",
+      "movements": "Uhamisho"
     },
     "roles": {
       "super_admin": "Msimamizi Mkuu",
       "landlord": "Mwenye Nyumba",
       "employee": "Mfanyakazi",
       "tenant": "Mpangaji"
-    }
+    },
+    "moveIn": "Kuhamia",
+    "moveOut": "Kuhama",
+    "transfers": "Uhamisho",
+    "leaseRenewals": "Upya wa Mikataba",
+    "inspections": "Ukaguzi",
+    "movementHistory": "Historia ya Uhamisho"
   },
   "errors": {
     "generic": "Kuna hitilafu. Tafadhali jaribu tena.",

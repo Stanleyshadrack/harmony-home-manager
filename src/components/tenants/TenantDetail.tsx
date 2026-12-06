@@ -1,3 +1,5 @@
+import {Link} from 'react-router-dom';
+import {Button} from '@/components/ui/button';
 import type { Tenant } from '@/types/tenant';
 import { TenantMoveInClearancePanel } from './TenantMoveInClearancePanel';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -44,6 +46,7 @@ export function TenantDetail({ tenant, open, onOpenChange }: TenantDetailProps) 
               <Badge variant="outline" className="mt-1">{tenant.status}</Badge>
             </div>
           </div>
+          <Button variant="outline" asChild onClick={()=>onOpenChange(false)}><Link to="/movements/move-out">Tenant movements</Link></Button>
           <Tabs defaultValue="clearance" className="w-full">
             <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-4">
               <TabsTrigger value="clearance">Move-in</TabsTrigger>
