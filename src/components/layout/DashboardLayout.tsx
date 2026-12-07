@@ -115,8 +115,8 @@ export function DashboardLayout({ children, title, breadcrumbs }: DashboardLayou
           {features.allowed('secureMessaging')&&<IncomingCallBanner />}
 
           {/* Main Content */}
-          <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
-            <div className="container w-full px-4 py-5 sm:px-6 sm:py-6">
+          <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]">
+            <div className="container min-w-0 w-full px-4 py-5 sm:px-6 sm:py-6">
               {displayTitle && (
                 <h1 className="text-2xl font-bold mb-6">{displayTitle}</h1>
               )}

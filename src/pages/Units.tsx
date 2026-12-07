@@ -218,7 +218,7 @@ export default function Units() {
             ]}
           />
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="grid min-w-0 gap-4 grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))]">
             {filteredUnits.map(unit=><UnitCard key={unit.id} unit={unit}
               propertyName={getPropertyName(unit.propertyId)} onEdit={handleEdit} onDelete={setDeletingUnit}/>)}
           </div>
