@@ -13,7 +13,7 @@ import type {BillingCycle,SubscriptionPlan} from '@/api/dto/SubscriptionResponse
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
-export type CheckoutSelection={plan:SubscriptionPlan;cycle:BillingCycle;price:number;properties:number;units:number;prorated?:boolean;unusedCredit?:number;targetRemaining?:number;paidThrough?:string|null};
+export type CheckoutSelection={plan:SubscriptionPlan;cycle:BillingCycle;price:number;properties:number;units:number;prorated?:boolean;unusedCredit?:number;targetRemaining?:number;paidThrough?:string|null;sourceInvoiceId?:number|null;quotedOn?:string|null};
 const pending=(i:CompanySubscriptionInvoice)=>['INITIATING','PENDING','REVIEW'].includes(i.status);
 function receipt(i:CompanySubscriptionInvoice,companyName:string){
  if(i.status!=='PAID'||!i.receiptNumber||i.paidAmount==null||!i.paidAt||!i.periodStart||!i.periodEnd)return;
@@ -61,7 +61,7 @@ export function CompanySubscriptionPayment({companyName,selection,onClose,onRefr
   if(!/^(?:0[17][0-9]{8}|[+]?254[17][0-9]{8})$/.test(phone.trim())){setFeedback({kind:'warning',title:'Check M-Pesa number',message:'Enter a valid Kenyan mobile number.'});return;}
   submitting.current=true;setBusy(true);
   try{
-   const invoice=await subscriptionPayments.pay({plan:selection.plan,billingCycle:selection.cycle,phone:phone.trim(),requestId:id.current,expectedAmount:selection.price,expectedProperties:selection.properties,expectedUnits:selection.units});
+   const invoice=await subscriptionPayments.pay({plan:selection.plan,billingCycle:selection.cycle,phone:phone.trim(),requestId:id.current,expectedAmount:selection.price,expectedProperties:selection.properties,expectedUnits:selection.units,expectedProrated:!!selection.prorated,expectedPaidThrough:selection.paidThrough??null,expectedSourceInvoiceId:selection.sourceInvoiceId??null,expectedQuotedOn:selection.quotedOn??null});
    onClose();setRevision(n=>n+1);
    setFeedback(invoice.status==='PAID'?{kind:'success',title:'Subscription payment confirmed',message:'The server has verified the payment.',guidance:'Review the subscription and download your receipt.'}:invoice.status==='PENDING'?{kind:'info',title:'Check your phone',message:'The payment request was submitted. Approve the M-Pesa prompt on your phone.',guidance:'Your subscription changes only after server verification. Refresh payment history to check the result.'}:{kind:'warning',title:'Payment needs confirmation',message:'The payment could not be confirmed yet.',guidance:'Check your payment history and contact the administrator if the status requires review. Do not pay again while it is pending.'});
   }catch{onClose();setRevision(n=>n+1);setFeedback({kind:'error',title:'Payment request could not be confirmed',message:'No subscription activation has been confirmed.',guidance:'Refresh payment history before retrying. Contact the administrator if a payment is pending or requires review.'});}
