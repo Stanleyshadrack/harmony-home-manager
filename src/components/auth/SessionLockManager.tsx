@@ -5,6 +5,9 @@ import {
   getIdleLockMinutes,
   isIdleLockPreferenceKey,
   isLockBroadcastKey,
+  parseLockBroadcast,
+  applyRemoteLockStatus,
+  accountFromToken,
   lockSession,
   readLockInfo,
   SESSION_LOCK_PREFERENCE_EVENT,
@@ -43,11 +46,11 @@ export function SessionLockManager() {
       return;
     }
 
-    const minutes = getIdleLockMinutes(String(user.id));
+    const minutes = getIdleLockMinutes(String(user.id),user.role,user.idleLockMaxMinutes);
     const now = Date.now();
     // The deadline cannot be extended once it has already passed.
     if (now >= lastActivity.current + minutes * 60_000) {
-      lockSession('idle', true, minutes);
+      lockSession('idle', true, minutes, user);
       return;
     }
     clearZeroTimer();
@@ -58,7 +61,7 @@ export function SessionLockManager() {
 
   useEffect(() => {
     if (!isLoading && readLockInfo() && location.pathname !== '/locked' &&
-        location.pathname !== '/auth') {
+        location.pathname !== '/auth' && location.pathname !== '/managed-sign-in' && location.pathname !== '/activate-account') {
       navigate('/locked', { replace: true });
     }
   }, [isLoading, location.pathname, navigate]);
@@ -69,13 +72,17 @@ export function SessionLockManager() {
       warningActive.current = false;
       setRemainingMs(null);
       logout();
+      void queryClient.cancelQueries();
       queryClient.clear();
       navigate('/locked', { replace: true });
     }
     function onOtherTab(event: StorageEvent) {
       if (!isLockBroadcastKey(event.key) || !event.newValue) return;
-      // The other tab already removed shared localStorage tokens.
-      lockSession('other-tab', false);
+      const message=parseLockBroadcast(event.newValue);if(!message)return;
+      if(readLockInfo()){applyRemoteLockStatus(message);return;}
+      const owner=user??accountFromToken(tokenService.getAccessToken());
+      if(!owner||String(owner.id)!==message.accountId)return;
+      lockSession('other-tab',false,undefined,{...owner,id:String(owner.id)},message);
     }
     window.addEventListener(SESSION_LOCK_EVENT, onLock);
     window.addEventListener('storage', onOtherTab);
@@ -83,7 +90,7 @@ export function SessionLockManager() {
       window.removeEventListener(SESSION_LOCK_EVENT, onLock);
       window.removeEventListener('storage', onOtherTab);
     };
-  }, [logout, navigate, queryClient]);
+  }, [logout, navigate, queryClient, user]);
 
   useEffect(() => {
     if (!user || isLoading || location.pathname === '/auth' || location.pathname === '/locked') {
@@ -113,12 +120,12 @@ export function SessionLockManager() {
       warningActive.current = false;
       clearZeroTimer();
       setRemainingMs(null);
-      lockSession('idle', true, minutes);
+      lockSession('idle', true, minutes, user);
     };
 
     function checkIdle(forceImmediate = false) {
       if (!tokenService.getAccessToken() || readLockInfo()) return;
-      const minutes = getIdleLockMinutes(account);
+      const minutes = getIdleLockMinutes(account,user.role,user.idleLockMaxMinutes);
       const deadline = lastActivity.current + minutes * 60_000;
       const remaining = deadline - Date.now();
 
@@ -153,7 +160,7 @@ export function SessionLockManager() {
       // only pressing Keep Alive explicitly extends the idle window.
       if (warningActive.current) return;
       const now = Date.now();
-      const minutes = getIdleLockMinutes(account);
+      const minutes = getIdleLockMinutes(account,user.role,user.idleLockMaxMinutes);
       if (now >= lastActivity.current + minutes * 60_000 - WARNING_MS) {
         checkIdle();
       } else {
@@ -185,7 +192,7 @@ export function SessionLockManager() {
       window.clearInterval(interval);
       clearZeroTimer();
     };
-  }, [user?.id, isLoading, location.pathname]);
+  }, [user?.id,user?.role,user?.idleLockMaxMinutes, isLoading, location.pathname]);
 
   return (
     <SessionLockCountdown

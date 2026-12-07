@@ -34,6 +34,8 @@ export interface UserWithRole extends User {
   role: UserRole;
   isApproved?: boolean;
   managedAuth?: boolean;
+  loginIdentity?: string;
+  idleLockMaxMinutes?: number;
   settlementOnly?: boolean;
 }
 
@@ -95,6 +97,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       role,
       isApproved: true,
       managedAuth: decoded.managedMfa === true,
+      loginIdentity: decoded.loginIdentity,
+      idleLockMaxMinutes: decoded.idleLockMaxMinutes,
       settlementOnly: decoded.settlementOnly === true,
     };
   }, []);

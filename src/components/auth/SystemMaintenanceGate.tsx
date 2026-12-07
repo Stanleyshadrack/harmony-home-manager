@@ -14,7 +14,7 @@ export function SystemMaintenanceGate({children}:{children: React.ReactNode}) {
   const isAdmin = user?.role === 'super_admin';
   const adminLogin = location.pathname === '/auth' &&
     new URLSearchParams(location.search).get('maintenance-admin') === '1';
-  if (isAdmin) return <>{children}</>;
+  if (isAdmin || (!user && location.pathname==='/locked')) return <>{children}</>;
   // Fail closed for authenticated non-admin screens until status has been verified.
   if (authLoading || loading) return <div className="flex min-h-screen items-center justify-center">
     <span role="status" className="text-sm text-muted-foreground">Checking system availability…</span>
