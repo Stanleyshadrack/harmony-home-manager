@@ -46,7 +46,7 @@ const unitSchema = z.object({
   ]),
   bedrooms: z.coerce.number().min(0),
   bathrooms: z.coerce.number().min(1),
-  squareFeet: z.coerce.number().min(1),
+  unitFloor: z.preprocess(v => v === '' || v == null || Number.isNaN(v) ? null : Number(v), z.number().int().min(-2147483648).max(2147483647).nullable()),
   monthlyRent: z.coerce.number().min(1),
   deposit: z.coerce.number().min(0),
   status: z.enum(["vacant", "occupied", "maintenance"]),
@@ -95,12 +95,12 @@ export function UnitForm({
   } = useForm<UnitFormData>({
     resolver: zodResolver(unitSchema),
     defaultValues: {
-      propertyId: unit?.propertyId ?? "",
+      propertyId: unit?.propertyId ?? (defaultPropertyId ? String(defaultPropertyId) : ""),
       unitNumber: unit?.unitNumber ?? "",
       unitType: unit?.unitType ?? "one_bedroom",
       bedrooms: unit?.bedrooms ?? 1,
       bathrooms: unit?.bathrooms ?? 1,
-      squareFeet: unit?.squareFeet ?? 500,
+      unitFloor: unit?.unitFloor ?? null,
       monthlyRent: unit?.monthlyRent ?? 0,
       deposit: unit?.deposit ?? 0,
       status: unit?.status ?? "vacant",
@@ -113,6 +113,8 @@ export function UnitForm({
   ========================= */
 
   const propertyId = watch("propertyId");
+  const selectedProperty = properties.find(p => String(p.id) === String(propertyId));
+  const capacityBlocked = !unit && (!selectedProperty || selectedProperty.unitCapacity == null || selectedProperty.remainingUnits == null || selectedProperty.remainingUnits <= 0);
   const unitType = watch("unitType");
   const status = watch("status");
 
@@ -134,12 +136,12 @@ export function UnitForm({
     if (!open) return;
 
     reset({
-      propertyId: unit?.propertyId ?? "",
+      propertyId: unit?.propertyId ?? (defaultPropertyId ? String(defaultPropertyId) : ""),
       unitNumber: unit?.unitNumber ?? "",
       unitType: unit?.unitType ?? "one_bedroom",
       bedrooms: unit?.bedrooms ?? 1,
       bathrooms: unit?.bathrooms ?? 1,
-      squareFeet: unit?.squareFeet ?? 500,
+      unitFloor: unit?.unitFloor ?? null,
       monthlyRent: unit?.monthlyRent ?? 0,
       deposit: unit?.deposit ?? 0,
       status: unit?.status ?? "vacant",
@@ -153,9 +155,12 @@ export function UnitForm({
   ========================= */
 
   const handleFormSubmit = async (data: UnitFormData) => {
-    await onSubmit(data);
-    reset();
-    onOpenChange(false);
+    if (capacityBlocked || (!unit && data.unitFloor == null)) return;
+    try {
+      await onSubmit(data);
+      reset();
+      onOpenChange(false);
+    } catch { /* Parent displays API error; keep form open. */ }
   };
 
   /* =========================
@@ -204,6 +209,7 @@ export function UnitForm({
     <Label>Property *</Label>
 
     <Select
+      disabled={!!unit}
       value={propertyId ? String(propertyId) : ""}
       onValueChange={(value) =>
         setValue("propertyId", value, { shouldValidate: true })
@@ -215,13 +221,16 @@ export function UnitForm({
 
       <SelectContent>
         {properties.map((property) => (
-          <SelectItem key={property.id} value={String(property.id)}>
-            {property.name}
+          <SelectItem key={property.id} value={String(property.id)} disabled={!unit && (property.unitCapacity == null || property.remainingUnits == null || property.remainingUnits <= 0)}>
+            {property.name} — {property.unitCapacity == null ? 'Configure capacity' : `${property.remainingUnits ?? '—'} remaining`}
           </SelectItem>
         ))}
       </SelectContent>
     </Select>
 
+    {selectedProperty && <p className={capacityBlocked ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>
+      {selectedProperty.unitCapacity == null ? 'Configure total units in the property settings first.' : `${selectedProperty.registeredUnits ?? '—'} of ${selectedProperty.unitCapacity} registered; ${selectedProperty.remainingUnits ?? '—'} remaining.`}
+    </p>}
     {errors.propertyId && (
       <p className="text-sm text-destructive">
         {errors.propertyId.message}
@@ -269,10 +278,12 @@ export function UnitForm({
       <Input type="number" {...register("bathrooms")} />
     </div>
 
-    {/* SQUARE FEET */}
+    {/* UNIT FLOOR */}
     <div className="space-y-2">
-      <Label>Square Feet</Label>
-      <Input type="number" {...register("squareFeet")} />
+      <Label>Unit Floor {!unit && "*"}</Label>
+      <Input type="number" step={1} required={!unit} placeholder="0 = ground floor" {...register("unitFloor")} />
+      <p className="text-xs text-muted-foreground">0 = ground floor; negative numbers = basement.</p>
+      {errors.unitFloor && <p className="text-sm text-destructive">{errors.unitFloor.message}</p>}
     </div>
 
     {/* STATUS */}
@@ -367,7 +378,7 @@ export function UnitForm({
       Cancel
     </Button>
 
-    <Button type="submit" disabled={isLoading}>
+    <Button type="submit" disabled={isLoading || capacityBlocked}>
       {isLoading ? (
         <>
           <Loader2 className="mr-2 h-4 w-4 animate-spin" />

@@ -26,7 +26,7 @@ export function mapUnitFormToCreateApi(
     status: STATUS_MAP[form.status],
     bedrooms: form.bedrooms,
     bathrooms: form.bathrooms,
-    squareFeet: form.squareFeet,
+    unitFloor: form.unitFloor,
     monthlyRent: form.monthlyRent,
     deposit: form.deposit,
     meterId: form.meterId ? Number(form.meterId) : null,

@@ -13,7 +13,8 @@ export interface UpdatePropertyUnitFormData {
   bedrooms: number
   bathrooms: number
 
-  squareFeet: number
+  squareFeet?: number;
+  unitFloor?: number | null;
 
   monthlyRent: number
   deposit: number

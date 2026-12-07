@@ -38,7 +38,7 @@ export function mapUnitFormToApi(
     bedrooms: form.bedrooms,
     bathrooms: form.bathrooms,
 
-    squareFeet: form.squareFeet ?? 0,
+    unitFloor: form.unitFloor,
 
     monthlyRent: form.monthlyRent,
     deposit: form.deposit,

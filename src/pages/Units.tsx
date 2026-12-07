@@ -46,6 +46,7 @@ export default function Units() {
   const [editingUnit, setEditingUnit] = useState<Unit | null>(null);
   const [deletingUnit, setDeletingUnit] = useState<Unit | null>(null);
 
+  const canAddUnit = properties.some(p => (filterProperty === 'all' || p.id === filterProperty) && p.unitCapacity != null && (p.remainingUnits ?? 0) > 0);
   const filteredUnits = units.filter((unit) => {
     const matchesSearch = 
       unit.unitNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -67,6 +68,7 @@ export default function Units() {
       toast.success('Unit added successfully');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to add unit');
+      throw error;
     }
   };
 
@@ -78,6 +80,7 @@ export default function Units() {
       setEditingUnit(null);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to update unit');
+      throw error;
     }
   };
 
@@ -174,7 +177,7 @@ export default function Units() {
             <SelectItem value="maintenance">{t('units.maintenance')}</SelectItem>
           </SelectContent>
         </Select>
-        <Button onClick={() => setIsFormOpen(true)} className="gap-2">
+        <Button onClick={() => setIsFormOpen(true)} disabled={!canAddUnit} title={!canAddUnit ? "No available capacity. Configure or increase property capacity." : undefined} className="gap-2">
           <Plus className="h-4 w-4" />
           {t('units.addUnit')}
         </Button>
@@ -189,6 +192,7 @@ export default function Units() {
               {key:'number',header:'Unit',render:unit=><span className="font-medium">{unit.unitNumber}</span>},
               {key:'property',header:'Property',render:unit=>getPropertyName(unit.propertyId)},
               {key:'type',header:'Type',render:unit=>unit.unitType},
+              {key:'floor',header:'Floor',render:unit=>unit.unitFloor == null ? '—' : unit.unitFloor === 0 ? 'Ground' : String(unit.unitFloor)},
               {key:'rent',header:'Monthly Rent',render:unit=>`KES ${(Number(unit.monthlyRent)||0).toLocaleString('en-KE')}`},
               {key:'deposit',header:'Deposit',render:unit=>`KES ${(Number(unit.deposit)||0).toLocaleString('en-KE')}`},
               {key:'status',header:'Status',render:unit=><span className="capitalize">{unit.status.replaceAll('_',' ')}</span>},
@@ -217,7 +221,7 @@ export default function Units() {
               : 'Get started by adding your first unit'}
           </p>
           {!searchQuery && filterProperty === 'all' && filterStatus === 'all' && (
-            <Button onClick={() => setIsFormOpen(true)} className="gap-2">
+            <Button onClick={() => setIsFormOpen(true)} disabled={!canAddUnit} title={!canAddUnit ? "No available capacity. Configure or increase property capacity." : undefined} className="gap-2">
               <Plus className="h-4 w-4" />
               {t('units.addUnit')}
             </Button>

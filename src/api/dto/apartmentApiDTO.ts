@@ -17,6 +17,9 @@ export interface PropertyApiResponse {
   amenities: string[];
 
   totalUnits: number;
+  unitCapacity?: number | null;
+  registeredUnits?: number;
+  remainingUnits?: number | null;
   occupiedUnits: number;
 
   landlordId: number;
@@ -32,6 +35,9 @@ export interface PropertyApiResponse {
 export interface PropertyStatsResponse {
   propertyId: number;
   totalUnits: number;
+  unitCapacity?: number | null;
+  registeredUnits?: number;
+  remainingUnits?: number | null;
   vacantUnits: number;
   occupiedUnits: number;
   maintenanceUnits: number;
@@ -39,6 +45,7 @@ export interface PropertyStatsResponse {
 
 // Matches CreatePropertyWithUnitsRequest
 export interface CreatePropertyFormData {
+  unitCapacity?: number;
   name: string;
   address: string;
   city: string;

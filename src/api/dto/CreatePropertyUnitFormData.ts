@@ -5,7 +5,8 @@ export interface CreatePropertyUnitFormData {
   status: "VACANT" | "OCCUPIED" | "MAINTENANCE";
   bedrooms: number;
   bathrooms: number;
-  squareFeet: number;
+  squareFeet?: number;
+  unitFloor?: number | null;
   monthlyRent: number;
   deposit: number;
   meterId?: number | null;
@@ -27,7 +28,8 @@ export interface PropertyUnitApiResponse {
   bedrooms: number;
   bathrooms: number;
 
-  squareFeet: number;
+  squareFeet?: number;
+  unitFloor?: number | null;
 
   monthlyRent: number;
   deposit: number;
@@ -67,7 +69,8 @@ export interface CreateUnitApiDto {
   bedrooms: number;
   bathrooms: number;
 
-  squareFeet: number;
+  squareFeet?: number;
+  unitFloor?: number | null;
 
   monthlyRent: number;
   deposit: number;
