@@ -8,7 +8,7 @@ import {Label} from '@/components/ui/label';
 import {HarmonyBrand} from '@/components/auth/AuthShell';
 import {EmailOTPVerification} from '@/components/auth/EmailOTPVerification';
 import {ThemeSwitcher} from '@/components/ThemeSwitcher';
-import {readLockInfo,discardLockInfo,consumeUnlockDestination,maskIdentity,SESSION_LOCK_STATE_EVENT,retryServerLock,canRetryServerLock} from '@/services/sessionLock';
+import {readLockInfo,discardLockInfo,consumeUnlockDestination,maskIdentity,SESSION_LOCK_STATE_EVENT,retryServerLock,canRetryServerLock,lockSession} from '@/services/sessionLock';
 import {useAuth} from '@/contexts/AuthContext';
 import {tokenService,type AuthTokens} from '@/services/tokenService';
 import {loginService} from '@/api/service/login.service';
@@ -18,9 +18,10 @@ import {apiRequest} from '@/api/https';
 import type {JwtPayload} from '@/types/auth';
 const homes:Record<string,string>={super_admin:'/admin-portal',landlord:'/dashboard',employee:'/employee-portal',tenant:'/tenant-portal'};
 export default function Locked(){
- const navigate=useNavigate();const {completeLogin}=useAuth();
+ const navigate=useNavigate();const {completeLogin,user}=useAuth();
  const [info,setInfo]=useState(readLockInfo),[now,setNow]=useState(()=>new Date()),[password,setPassword]=useState(''),[show,setShow]=useState(false),[factor,setFactor]=useState(''),[recovery,setRecovery]=useState(false),[needsFactor,setNeedsFactor]=useState(false),[emailOtp,setEmailOtp]=useState(false),[trust,setTrust]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
  useEffect(()=>{const tick=window.setInterval(()=>setNow(new Date()),1000);const update=()=>setInfo(readLockInfo());window.addEventListener(SESSION_LOCK_STATE_EVENT,update);update();return()=>{window.clearInterval(tick);window.removeEventListener(SESSION_LOCK_STATE_EVENT,update);};},[]);
+ useEffect(()=>{if(user&&!info)lockSession('manual',true,undefined,user);},[user,info]);
  const identity=info?.loginIdentity||info?.email||'';
  const managed=info?.managedAuth===true;
  const pending=info?.status==='pending';
@@ -67,7 +68,7 @@ export default function Locked(){
      <div className="flex flex-col items-center gap-2 text-center"><span className="grid h-14 w-14 place-items-center rounded-2xl bg-primary/10 text-primary"><LockKeyhole className="h-7 w-7" aria-hidden="true"/></span><h1 id="locked-title" className="text-2xl font-semibold tracking-tight">Your session is locked</h1><p className="text-sm leading-relaxed text-muted-foreground">{info?.reason==='idle'?'Your screen locked after '+(info.idleMinutes??5)+' minute'+(info.idleMinutes===1?'':'s')+' of inactivity.':'Authenticate to return to your workspace.'}</p></div>
      {identity&&<div className="flex min-w-0 items-center gap-3 rounded-xl border bg-muted/40 p-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-background text-muted-foreground"><UserRound className="h-5 w-5"/></span><div className="min-w-0"><p className="text-sm font-medium">Welcome back</p><p className="break-all text-xs text-muted-foreground">{maskIdentity(identity)}</p></div></div>}
      {pending?<p role="status" className="flex items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin"/> Securing your previous session…</p>:info?.status==='unconfirmed'?<div role="alert" className="space-y-2 rounded-xl border border-amber-500/40 p-3 text-sm"><p className="flex items-start gap-2"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400"/>Screen locked locally. Server revocation could not be confirmed. Reconnect and retry if available.</p>{canRetryServerLock()&&<Button variant="outline" size="sm" type="button" onClick={()=>void retryServerLock()}>Retry secure lock</Button>}</div>:null}
-     {emailOtp?<EmailOTPVerification email={identity} maskEmail lockedAccountId={info?.id} allowTrust={info?.role!=='super_admin'} onBack={()=>setEmailOtp(false)} onSuccess={tokens=>{void finish(tokens).catch(()=>setError('Unable to verify the unlocked session. Sign in again.'));}}/>:
+     {emailOtp?<EmailOTPVerification email={identity} maskEmail lockedAccountId={info?.id} allowTrust={info?.role!=='super_admin'} onBack={()=>setEmailOtp(false)} onSuccess={finish}/>:
      usable?<form className="space-y-4" onSubmit={submit}><div className="space-y-2"><Label htmlFor="unlock-password">Password</Label><div className="relative"><Input id="unlock-password" className="pr-12" type={show?'text':'password'} autoComplete="current-password" value={password} required disabled={pending||busy} onChange={e=>{setPassword(e.target.value);setNeedsFactor(false);setFactor('');setTrust(false)}}/><Button type="button" size="icon" variant="ghost" className="absolute right-0 top-0" aria-label={show?'Hide password':'Show password'} onClick={()=>setShow(v=>!v)}>{show?<EyeOff/>:<Eye/>}</Button></div></div>
      {managed&&<><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={recovery} disabled={busy||pending} onChange={e=>{setRecovery(e.target.checked);setFactor('');setTrust(false)}}/>Use recovery code</label>{(needsFactor||recovery)&&<div className="space-y-2"><Label htmlFor="unlock-factor">{recovery?'Recovery code':'Authenticator code'}</Label><Input id="unlock-factor" required autoComplete="one-time-code" inputMode={recovery?'text':'numeric'} pattern={recovery?undefined:'[0-9]{6}'} maxLength={recovery?128:6} value={factor} disabled={busy||pending} onChange={e=>setFactor(e.target.value)}/></div>}{needsFactor&&!recovery&&info?.role!=='super_admin'&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={trust} onChange={e=>setTrust(e.target.checked)}/>Trust this private browser for 30 days</label>}</>}
      <Button className="w-full" type="submit" disabled={busy||pending}>{busy?<Loader2 className="animate-spin"/>:<UnlockKeyhole/>}{busy?'Verifying…':'Unlock session'}</Button>

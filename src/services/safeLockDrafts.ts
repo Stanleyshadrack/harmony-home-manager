@@ -13,13 +13,13 @@ export function sanitizeLayoutDraft<K extends LayoutKind>(kind:K,input:unknown):
  if(!input||typeof input!=='object')return null;
  const v=input as Record<string,unknown>;
  if(kind==='property-layout'){
-   if(!['apartment','house','commercial','mixed'].includes(String(v.propertyType)))return null;
-   return {propertyType:v.propertyType,unitCapacity:whole(v.unitCapacity,1,2147483647)} as LayoutDrafts[K];
+   if(typeof v.propertyType!=='string'||!['apartment','house','commercial','mixed'].includes(v.propertyType))return null;
+   return {propertyType:v.propertyType as PropertyLayoutDraft['propertyType'],unitCapacity:whole(v.unitCapacity,1,2147483647)} as LayoutDrafts[K];
  }
- if(!['studio','one_bedroom','two_bedroom','three_bedroom','penthouse'].includes(String(v.unitType)))return null;
+ if(typeof v.unitType!=='string'||!['studio','one_bedroom','two_bedroom','three_bedroom','penthouse'].includes(v.unitType))return null;
  const bedrooms=whole(v.bedrooms,0,1000),bathrooms=whole(v.bathrooms,1,1000);
  if(bedrooms===null||bathrooms===null)return null;
- return {unitType:v.unitType,bedrooms,bathrooms,unitFloor:whole(v.unitFloor,-2147483648,2147483647)} as LayoutDrafts[K];
+ return {unitType:v.unitType as UnitLayoutDraft['unitType'],bedrooms,bathrooms,unitFloor:whole(v.unitFloor,-2147483648,2147483647)} as LayoutDrafts[K];
 }
 export function saveSafeDraft<K extends LayoutKind>(kind:K,owner:string,path:string,input:unknown){
  const value=sanitizeLayoutDraft(kind,input);if(!value)return;

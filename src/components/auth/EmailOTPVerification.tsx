@@ -22,7 +22,7 @@ interface EmailOTPVerificationProps {
   lockedAccountId?: string;
   maskEmail?: boolean;
   allowTrust?: boolean;
-  onSuccess: (tokens: AuthTokens) => void;
+  onSuccess: (tokens: AuthTokens) => void|Promise<void>;
   onBack: () => void;
 }
 
@@ -95,7 +95,7 @@ export function EmailOTPVerification({
       description: "You are now logged in.",
     });
 
-    onSuccess(tokens);
+    await onSuccess(tokens);
   } catch (err: any) {
     toast.error(
       typeof err?.message === "string"
@@ -191,7 +191,7 @@ export function EmailOTPVerification({
           variant="outline"
           className="w-full"
           onClick={handleResend}
-          disabled={!canResend || isResending}
+          disabled={!canResend || isResending || isVerifying}
         >
           {isResending ? (
             <>
@@ -206,7 +206,7 @@ export function EmailOTPVerification({
           )}
         </Button>
 
-        <Button type="button" variant="ghost" className="w-full" onClick={onBack}>
+        <Button type="button" variant="ghost" className="w-full" disabled={isVerifying||isResending} onClick={onBack}>
           <ArrowLeft className="h-4 w-4 mr-2" />
           {t("auth.backToLogin", "Back to Login")}
         </Button>

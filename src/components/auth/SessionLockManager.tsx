@@ -60,6 +60,7 @@ export function SessionLockManager() {
   };
 
   useEffect(() => {
+    if (!isLoading && readLockInfo()?.status==='pending' && location.pathname!=='/locked') {navigate('/locked',{replace:true});return;}
     if (!isLoading && readLockInfo() && location.pathname !== '/locked' &&
         location.pathname !== '/auth' && location.pathname !== '/managed-sign-in' && location.pathname !== '/activate-account') {
       navigate('/locked', { replace: true });
@@ -106,6 +107,7 @@ export function SessionLockManager() {
     }
 
     const account = String(user.id);
+    const owner=user,policyRole=user.role,policyMax=user.idleLockMaxMinutes;
     // Route changes must not restart an existing idle window.
     if (activeUser.current !== account) {
       lastActivity.current = Date.now();
@@ -120,12 +122,12 @@ export function SessionLockManager() {
       warningActive.current = false;
       clearZeroTimer();
       setRemainingMs(null);
-      lockSession('idle', true, minutes, user);
+      lockSession('idle', true, minutes, owner);
     };
 
     function checkIdle(forceImmediate = false) {
       if (!tokenService.getAccessToken() || readLockInfo()) return;
-      const minutes = getIdleLockMinutes(account,user.role,user.idleLockMaxMinutes);
+      const minutes = getIdleLockMinutes(account,policyRole,policyMax);
       const deadline = lastActivity.current + minutes * 60_000;
       const remaining = deadline - Date.now();
 
@@ -160,7 +162,7 @@ export function SessionLockManager() {
       // only pressing Keep Alive explicitly extends the idle window.
       if (warningActive.current) return;
       const now = Date.now();
-      const minutes = getIdleLockMinutes(account,user.role,user.idleLockMaxMinutes);
+      const minutes = getIdleLockMinutes(account,policyRole,policyMax);
       if (now >= lastActivity.current + minutes * 60_000 - WARNING_MS) {
         checkIdle();
       } else {
