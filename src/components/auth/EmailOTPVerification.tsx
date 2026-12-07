@@ -160,7 +160,7 @@ export function EmailOTPVerification({
 
       <label className="flex items-start gap-2 rounded-md border p-3 text-sm">
         <input type="checkbox" className="mt-1" checked={trustDevice} disabled={isVerifying} onChange={e=>setTrustDevice(e.target.checked)}/>
-        <span>Trust this private browser for 30 days<span className="block text-xs text-muted-foreground">A trusted browser can skip repeated email codes. Administrators with the highest privileges still require verification. Signing out or changing your credentials cancels trust.</span></span>
+        <span>Trust this private browser for 30 days<span className="block text-xs text-muted-foreground">A trusted browser can skip repeated email codes. Administrators with the highest privileges still require verification. Changing credentials or removing device trust requires verification again.</span></span>
       </label>
       <Button
         onClick={verify}

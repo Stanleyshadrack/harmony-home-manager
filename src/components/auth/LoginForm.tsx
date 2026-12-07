@@ -20,6 +20,7 @@ import {
   getMaxAttempts,
 } from '@/services/loginSecurityService';
 import { loginService } from '@/api/service/login.service';
+import { passkeysEnabled, signInPasswordless } from '@/lib/passkeys';
 import { GoogleSignIn } from '@/components/auth/GoogleSignIn';
 import { tokenService } from '@/services/tokenService';
 import { consumeUnlockDestination } from '@/services/sessionLock';
@@ -186,6 +187,22 @@ navigate(restoredPath, { replace: true });
 };
 
 
+  const passwordlessLogin=async()=>{
+    if(isSubmitting||isLoading)return;
+    setIsSubmitting(true);
+    try{
+      const tokens=await signInPasswordless();
+      const jwt=jwtDecode<JwtPayload>(tokens.accessToken);
+      const homes:Record<string,string>={super_admin:'/admin-portal',landlord:'/dashboard',employee:'/employee-portal',tenant:'/tenant-portal'};
+      const home=homes[String(jwt.role).toLowerCase()];
+      if(!home)throw new Error('Unrecognized user role');
+      tokenService.setTokens(tokens,watch('rememberMe')===true);
+      completeLogin(tokens.accessToken);
+      navigate(consumeUnlockDestination(jwt.email||jwt.sub,home),{replace:true});
+      toast.success(t('auth.loginSuccess'));
+    }catch{toast.error('Passkey sign-in could not be completed. Use your existing sign-in method or assigned system identity.');}
+    finally{setIsSubmitting(false);}
+  };
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
 
@@ -289,6 +306,7 @@ navigate(restoredPath, { replace: true });
 
       </div>
 
+      {passkeysEnabled&&<Button variant="outline" className="w-full" type="button" disabled={isSubmitting||isLoading} onClick={passwordlessLogin}>Sign in with a passkey</Button>}
       <GoogleSignIn onRequireOTP={email => onRequireOTP?.(email, null, watch('rememberMe') === true)} />
 
       <p className="text-center text-sm text-muted-foreground">
