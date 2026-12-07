@@ -22,5 +22,5 @@ export const subscriptionAdmin={
  reconciliation:()=>get<Reconciliation[]>('/reconciliation'),notes:(id:number)=>get<ReviewNote[]>('/reconciliation/'+id+'/notes'),
  note:(id:number,body:{evidenceReference:string;note:string})=>write<unknown,typeof body>('/reconciliation/'+id+'/notes',body,'POST'),
  promotions:()=>get<Promotion[]>('/promotions'),
- promotion:(body:Omit<Promotion,'enabled'>&{reason:string})=>write<Promotion[],typeof body>('/promotions',body),
+ promotion:(body:Promotion&{reason:string})=>write<Promotion[],typeof body>('/promotions',body),
 };
