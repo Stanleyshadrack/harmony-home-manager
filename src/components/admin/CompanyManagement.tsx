@@ -1,8 +1,7 @@
-import {useAdminPortfolio,CapacityStatus,CompanySubscriptionAdminDialog,companyActions,type CompanyAdminView} from '@/components/admin/SubscriptionAdministration';
+import {useAdminPortfolio,CapacityStatus,CompanySubscriptionAdminDialog,type CompanyAdminView} from '@/components/admin/SubscriptionAdministration';
 import {capacityState} from '@/utils/adminCapacity';
 import type {PortfolioCompany} from '@/api/service/subscriptionAdministration';
-import {DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
-import {MoreHorizontal} from 'lucide-react';
+import {CompanyActionsMenu} from '@/components/admin/CompanyActionsMenu';
 import { useCallback, useEffect, useState } from 'react';
 import { Building2, Plus, RefreshCw, Search, Users, CreditCard, Clock3, ArrowRight } from 'lucide-react';
 import { apiRequest } from '@/api/https';
@@ -36,7 +35,7 @@ export function CompanyManagement() {
   const [selected,setSelected]=useState<PortfolioCompany|null>(null),[adminView,setAdminView]=useState<CompanyAdminView>('details');
   const openAdmin=(company:PortfolioCompany,view:CompanyAdminView)=>{setSelected(company);setAdminView(view);};
   const byId=new Map((portfolio.data??[]).map(c=>[c.companyId,c]));
-  const actions=(id:number)=>{const p=byId.get(id);return p?<DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={'Company '+id+' actions'}><MoreHorizontal className="h-4 w-4"/></Button></DropdownMenuTrigger><DropdownMenuContent align="end">{companyActions(openAdmin,p).map(a=><DropdownMenuItem key={a.label} onSelect={a.onSelect}>{a.label}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>:null;};
+  const actions=(id:number)=>{const p=byId.get(id);return p?<CompanyActionsMenu company={p} onSelect={openAdmin}/>:null;};
   const [companies, setCompanies] = useState<Company[]>([]);
   const [search, setSearch] = useState('');
   const [view, setView] = useViewMode('admin-companies', 'list');
