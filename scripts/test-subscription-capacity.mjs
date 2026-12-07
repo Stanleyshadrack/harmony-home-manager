@@ -1,0 +1,12 @@
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import ts from 'typescript';
+const source=await readFile(new URL('../src/utils/subscriptionCapacityPolicy.ts',import.meta.url),'utf8');
+const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {capacityUsage,isSubscriptionLimit}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const basic={status:'ACTIVE',plan:'BASIC',currentUnits:9,maxUnits:10,currentProperties:1,maxProperties:1};
+test('tenth unit is allowed, eleventh blocked',()=>{assert.equal(capacityUsage(basic,'units').remaining,1);assert.equal(capacityUsage(basic,'units').blocked,false);assert.equal(capacityUsage({...basic,currentUnits:10},'units').blocked,true);});
+test('company property and unit limits are independent',()=>{assert.equal(capacityUsage(basic,'properties').blocked,true);assert.equal(capacityUsage(basic,'units').blocked,false);});
+test('over-limit historical records remain counted; expired companies cannot create',()=>{assert.deepEqual(capacityUsage({...basic,currentUnits:12},'units'),{used:12,limit:10,remaining:0,blocked:true});assert.equal(capacityUsage({...basic,status:'EXPIRED'},'units').blocked,true);});
+test('backend subscription rejection distinguished from physical capacity',()=>{assert.equal(isSubscriptionLimit(new Error('Company has reached its subscription unit limit')),true);assert.equal(isSubscriptionLimit(new Error('Property has reached its unit capacity')),false);});

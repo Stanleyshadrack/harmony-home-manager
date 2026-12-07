@@ -13,7 +13,8 @@
     "test:remember-me": "node --test scripts/test-remember-me.mjs",
     "test:meter-import-feedback": "node --test scripts/test-meter-import-feedback.mjs",
     "test:unit-meter-availability": "node --test scripts/test-unit-meter-availability.mjs",
-    "prebuild": "npm run check:dialogs && npm run test:remember-me && npm run test:meter-import-feedback && npm run test:unit-meter-availability"
+    "test:subscription-capacity": "node --test scripts/test-subscription-capacity.mjs",
+    "prebuild": "npm run check:dialogs && npm run test:remember-me && npm run test:meter-import-feedback && npm run test:unit-meter-availability && npm run test:subscription-capacity"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
