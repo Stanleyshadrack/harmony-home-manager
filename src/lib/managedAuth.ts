@@ -14,8 +14,8 @@ export function beginActivation(body:ActivationRequest){
 export function finishActivation(body:ActivationRequest&{password:string;code:string}){
   return apiRequest<typeof body,{recoveryCodes:string[]}>({path:'/api/auth/managed/activation/finish',method:'POST',body,retry:false});
 }
-export function managedLogin(body:{email:string;password:string;factor:string;recovery:boolean}){
-  return apiRequest<typeof body,AuthTokens>({path:'/api/auth/managed/login',method:'POST',body,retry:false});
+export function managedLogin(body:{email:string;password:string;factor:string;recovery:boolean;trustDevice?:boolean}){
+  return apiRequest<typeof body,AuthTokens & {mfaRequired?:boolean}>({path:'/api/auth/managed/login',method:'POST',body,retry:false});
 }
 
 export function recoverAccount(id:number,reason:string,identityVerified:boolean){

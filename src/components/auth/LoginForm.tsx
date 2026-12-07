@@ -271,7 +271,7 @@ navigate(restoredPath, { replace: true });
         </Label>
       </div>
 
-      <p className="text-xs text-muted-foreground">Keep me signed in on this browser after closing it. Use only on a private device. Screen lock and session expiry still apply.</p>
+      <p className="text-xs text-muted-foreground">Keep me signed in after closing this browser. During verification you can separately choose to trust a private browser for future logins.</p>
       <div className="flex gap-2">
         <Button type="submit" className="flex-1" disabled={isSubmitting || isLoading || lockoutInfo.locked}>
           {isSubmitting || isLoading ? (

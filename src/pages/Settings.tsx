@@ -1,3 +1,4 @@
+import { TrustedDevicesPanel } from '@/components/settings/TrustedDevicesPanel';
 import { PasskeyPanel } from '@/components/settings/PasskeyPanel';
 import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -320,9 +321,10 @@ export default function Settings() {
         {user?.role === "landlord" && <TabsContent value="colors" className="max-w-4xl"><LandlordColorPreferences /></TabsContent>}
         <TabsContent value="security" className="space-y-5">
           <PasskeyPanel />
+          <TrustedDevicesPanel />
         <IdleLockPreferences />
         <Card><CardHeader><CardTitle>Account security</CardTitle>
-          <CardDescription>Security is enforced by the server. Legacy sign-in uses the configured email verification flow. Managed account sign-in uses the enrolled authenticator, recovery code or registered passkey.</CardDescription>
+          <CardDescription>Security is enforced by the server. New or untrusted browsers require additional verification. Trusted browsers can skip repeated codes, and managed accounts can use discoverable passkeys.</CardDescription>
           </CardHeader><CardContent className="text-sm text-muted-foreground">Use Sign Out to end your current browser session. Contact your administrator for account access and verification changes.</CardContent></Card>
 
         </TabsContent>

@@ -57,5 +57,14 @@ export async function signInWithPasskey(email:string,password:string){
  if(!(credential instanceof PublicKeyCredential))throw new Error('Authentication cancelled');
  return apiRequest<{challengeId:string;response:string},AuthTokens>({path:path+'/assert/finish',method:'POST',body:{challengeId:options.challengeId,response:response(credential,false)},retry:false});
 }
+export async function signInPasswordless(){
+ available();
+ const options=await apiRequest<never,Options>({path:path+'/passwordless/begin',method:'POST',retry:false});
+ const p=(JSON.parse(options.optionsJson) as {publicKey:RequestJson}).publicKey;
+ const publicKey:PublicKeyCredentialRequestOptions={...p,challenge:bytes(p.challenge),allowCredentials:descriptors(p.allowCredentials)};
+ const credential=await navigator.credentials.get({publicKey});
+ if(!(credential instanceof PublicKeyCredential))throw new Error('Authentication cancelled');
+ return apiRequest<{challengeId:string;response:string},AuthTokens>({path:path+'/passwordless/finish',method:'POST',body:{challengeId:options.challengeId,response:response(credential,false)},retry:false});
+}
 export function listPasskeys(){return apiRequest<never,PasskeyInfo[]>({path,method:'GET'});}
 export function removePasskey(credentialId:string,password:string,totp:string){return apiRequest<{credentialId:string;password:string;totp:string},boolean>({path:path+'/remove',method:'POST',body:{credentialId,password,totp},retry:false});}
