@@ -60,7 +60,7 @@ export function CompanyManagement() {
       setCompanies(previous => [created,...previous.filter(company => company.id !== created.id)]);
       setCompanyName('');
       setDialogOpen(false);
-      toast({title:'Company created',description:`${created.name} has been created with its BASIC subscription.`});
+      toast({title:'Company created',description:`${created.name} has been created with a 30-day Basic trial.`});
       void load();
     } catch(e) {
       toast({title:'Company creation failed',
@@ -264,7 +264,7 @@ export function CompanyManagement() {
           <DialogHeader>
             <DialogTitle>Create Company</DialogTitle>
             <DialogDescription>
-              Register a new company with an automatically provisioned BASIC subscription.
+              Register a new company with an automatically provisioned 30-day Basic trial.
               You can associate landlords after creation.
             </DialogDescription>
           </DialogHeader>
