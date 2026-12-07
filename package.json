@@ -11,7 +11,8 @@
     "lint": "next lint",
     "check:dialogs": "node scripts/check-no-native-dialogs.mjs",
     "test:remember-me": "node --test scripts/test-remember-me.mjs",
-    "prebuild": "npm run check:dialogs && npm run test:remember-me"
+    "test:meter-import-feedback": "node --test scripts/test-meter-import-feedback.mjs",
+    "prebuild": "npm run check:dialogs && npm run test:remember-me && npm run test:meter-import-feedback"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

@@ -6,7 +6,8 @@ import {Label} from '@/components/ui/label';
 import {Select,SelectTrigger,SelectValue,SelectContent,SelectItem} from '@/components/ui/select';
 import {metersApi,type MeterImportRow,type MeterInstallation} from '@/api/service/metersApi.service';
 import type {WaterMeter} from '@/api/dto/WaterMeterDTO';
-import {toast} from 'sonner';
+import {OperationFeedbackDialog,type OperationFeedback} from '@/components/ui/OperationFeedbackDialog';
+import {meterImportFailure,type MeterImportAction} from '@/utils/meterImportFeedback';
 
 export const meterPurposeLabel=(value?:string)=>value==='MAIN'?'Main meter':value==='COMMON_AREA'?'Common-area meter':'Individual meter';
 export const nairobiToday=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Nairobi',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).filter(p=>['year','month','day'].includes(p.type)).reduce((a,p)=>({...a,[p.type]:p.value}),{} as Record<string,string>);
@@ -34,28 +35,29 @@ function downloadTemplate(filename:string,base64:string){
  const link=document.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 export function MeterImportDialog({open,onOpenChange,properties,onImported}:{open:boolean;onOpenChange:(open:boolean)=>void;properties:{id:string|number;name:string}[];onImported:()=>void}){
- const [propertyId,setProperty]=useState(''),[file,setFile]=useState(''),[filename,setFilename]=useState(''),[rows,setRows]=useState<MeterImportRow[]|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
- useEffect(()=>{if(!open){setProperty('');setFile('');setFilename('');setRows(null);setError('');}},[open]);
- const fail=(e:unknown)=>setError(e instanceof Error?e.message:'Import failed');
- async function template(){setBusy(true);setError('');try{const x=await metersApi.importTemplate(propertyId);downloadTemplate(x.filename,x.base64);}catch(e){fail(e);}finally{setBusy(false);}}
+ const [propertyId,setProperty]=useState(''),[file,setFile]=useState(''),[filename,setFilename]=useState(''),[rows,setRows]=useState<MeterImportRow[]|null>(null),[busy,setBusy]=useState(false),[feedback,setFeedback]=useState<OperationFeedback|null>(null);
+ const [registered,setRegistered]=useState(false);
+ useEffect(()=>{if(!open){setProperty('');setFile('');setFilename('');setRows(null);setFeedback(null);setRegistered(false);}},[open]);
+ const fail=(e:unknown,action:MeterImportAction)=>setFeedback(meterImportFailure(e,action));
+ const acknowledge=()=>{setFeedback(null);if(registered){setRegistered(false);onOpenChange(false);}};
+ async function template(){setBusy(true);setFeedback(null);try{const x=await metersApi.importTemplate(propertyId);downloadTemplate(x.filename,x.base64);}catch(e){fail(e,'template');}finally{setBusy(false);}}
  async function pick(f?:File){
-  setRows(null);setFile('');setFilename('');setError('');
+  setRows(null);setFile('');setFilename('');setFeedback(null);
   if(!f)return;
-  if(!f.name.toLowerCase().endsWith('.xlsx')||f.size>1048576){setError('Choose an .xlsx workbook of at most 1 MB.');return;}
-  setBusy(true);try{const data=await readFile(f);setFile(data.slice(data.indexOf(',')+1));setFilename(f.name);}catch(e){fail(e);}finally{setBusy(false);}
+  if(!f.name.toLowerCase().endsWith('.xlsx')||f.size>1048576){fail(new Error('Choose an .xlsx workbook of at most 1 MB.'),'file');return;}
+  setBusy(true);try{const data=await readFile(f);setFile(data.slice(data.indexOf(',')+1));setFilename(f.name);}catch(e){fail(e,'file');}finally{setBusy(false);}
  }
- async function preview(){setBusy(true);setError('');setRows(null);try{const x=await metersApi.previewImport({propertyId,workbookBase64:file});setRows(x.rows);}catch(e){fail(e);}finally{setBusy(false);}}
- async function submit(){if(!rows||!rows.length||busy)return;setBusy(true);setError('');try{const x=await metersApi.importWorkbook({propertyId,workbookBase64:file});toast.success(x.created+' meters registered');onImported();onOpenChange(false);}catch(e){fail(e);setRows(null);}finally{setBusy(false);}}
- return <Dialog open={open} onOpenChange={v=>{if(!busy)onOpenChange(v);}}><DialogContent className="max-h-[90dvh] w-[calc(100vw-2rem)] overflow-y-auto sm:max-w-3xl">
+ async function preview(){setBusy(true);setFeedback(null);setRows(null);try{const x=await metersApi.previewImport({propertyId,workbookBase64:file});setRows(x.rows);setFeedback({kind:'success',title:'Workbook validated',message:x.rows.length+' meter records passed validation. No meters have been registered yet.',guidance:'Review the preview, then select Register meters to save the batch.'});}catch(e){fail(e,'preview');}finally{setBusy(false);}}
+ async function submit(){if(!rows||!rows.length||busy||registered)return;setBusy(true);setFeedback(null);try{const x=await metersApi.importWorkbook({propertyId,workbookBase64:file});setRows(null);setRegistered(true);setFeedback({kind:'success',title:'Meters registered successfully',message:x.created+' meter records were added to the selected property.',guidance:'Open Water Meters to view the new records and installation history.'});onImported();}catch(e){fail(e,'register');setRows(null);}finally{setBusy(false);}}
+ return <><Dialog open={open} onOpenChange={v=>{if(!busy&&!feedback)onOpenChange(v);}}><DialogContent className="max-h-[90dvh] w-[calc(100vw-2rem)] overflow-y-auto sm:max-w-3xl">
  <DialogHeader><DialogTitle>Import water meters</DialogTitle><DialogDescription>Register up to 100 meters for one property from an Excel workbook. Invalid rows prevent the entire batch from being saved.</DialogDescription></DialogHeader>
- <div className="space-y-3"><Label>Property</Label><Select value={propertyId} disabled={busy} onValueChange={v=>{setProperty(v);setRows(null);setError('');}}><SelectTrigger><SelectValue placeholder="Select property"/></SelectTrigger><SelectContent>{properties.map(p=><SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>)}</SelectContent></Select>
+ <div className="space-y-3"><Label>Property</Label><Select value={propertyId} disabled={busy} onValueChange={v=>{setProperty(v);setRows(null);setFeedback(null);}}><SelectTrigger><SelectValue placeholder="Select property"/></SelectTrigger><SelectContent>{properties.map(p=><SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>)}</SelectContent></Select>
  <Button variant="outline" disabled={busy||!propertyId} onClick={()=>void template()}>Download Excel template</Button>
  <p className="text-sm text-muted-foreground">Leave meter code blank to generate one. Unit number, manufacturer, model and serial number are optional. Use INDIVIDUAL, MAIN or COMMON_AREA; ANALOG, DIGITAL or SMART. Dates: YYYY-MM-DD. Blank dates default to today, opening reading defaults to zero. Photos can be attached only during individual registration.</p>
  <Label htmlFor="meter-workbook">Excel workbook</Label><Input id="meter-workbook" type="file" accept=".xlsx" disabled={busy||!propertyId} onChange={e=>void pick(e.target.files?.[0])}/>
  {filename&&<p className="text-sm">{filename}</p>}
- {error&&<p role="alert" className="text-sm text-destructive break-words">{error}</p>}
  {rows&&<div className="space-y-2"><p className="font-medium">{rows.length} records passed preview. Review before registering.</p><div className="max-h-64 overflow-auto rounded border"><table className="w-full text-left text-sm"><thead><tr>{['Row','Meter code','Unit','Purpose','Type','Opening','Date'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.row} className="border-t"><td className="p-2">{r.row}</td><td className="p-2">{r.meterCode||'Auto'}</td><td className="p-2">{r.unitNumber||'—'}</td><td className="p-2">{meterPurposeLabel(r.purpose)}</td><td className="p-2">{r.meterType}</td><td className="p-2">{r.openingReading}</td><td className="p-2 whitespace-nowrap">{r.openingReadingDate}</td></tr>)}</tbody></table></div></div>}
- </div><DialogFooter><Button variant="outline" disabled={busy} onClick={()=>onOpenChange(false)}>Cancel</Button><Button variant="outline" disabled={busy||!propertyId||!file} onClick={()=>void preview()}>Validate & preview</Button><Button disabled={busy||!rows?.length} onClick={()=>void submit()}>{busy?'Processing…':'Register meters'}</Button></DialogFooter></DialogContent></Dialog>;
+ </div><DialogFooter><Button variant="outline" disabled={busy} onClick={()=>onOpenChange(false)}>Cancel</Button><Button variant="outline" disabled={busy||!propertyId||!file} onClick={()=>void preview()}>Validate & preview</Button><Button disabled={busy||!rows?.length} onClick={()=>void submit()}>{busy?'Processing…':'Register meters'}</Button></DialogFooter></DialogContent></Dialog><OperationFeedbackDialog feedback={feedback} onClose={acknowledge}/></>;
 }
 export function MeterInstallationDialog({meter,onClose}:{meter:WaterMeter|null;onClose:()=>void}){
  const [history,setHistory]=useState<MeterInstallation[]>([]),[image,setImage]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(false);
