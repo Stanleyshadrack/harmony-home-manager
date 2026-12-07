@@ -1,0 +1,11 @@
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import ts from 'typescript';
+const src=await readFile(new URL('../src/utils/unitImportPolicy.ts',import.meta.url),'utf8');
+const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {importLimit,canRegister,validWorkbook}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const capacity={subscriptionActive:true,propertyRemaining:20,subscriptionRemaining:1,meterCodes:['a','b']};
+test('batch limited by remaining company capacity',()=>assert.equal(importLimit(capacity),1));
+test('invalid rows or blockers prevent save',()=>{const p={valid:true,capacity,blockers:[],rows:[{errors:[]}]};assert.equal(canRegister(p),true);assert.equal(canRegister({...p,rows:[{errors:['duplicate']}]}),false);assert.equal(canRegister({...p,rows:[{errors:[]},{errors:[]}]}),false);assert.equal(canRegister({...p,blockers:['capacity']}),false);});
+test('file size and format',()=>{assert.equal(validWorkbook('units.xlsx',1048576),true);assert.equal(validWorkbook('units.xlsx',1048577),false);assert.equal(validWorkbook('units.xlsm',100),false);});

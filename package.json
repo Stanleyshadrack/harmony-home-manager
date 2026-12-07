@@ -15,10 +15,11 @@
     "test:unit-meter-availability": "node --test scripts/test-unit-meter-availability.mjs",
     "test:subscription-capacity": "node --test scripts/test-subscription-capacity.mjs",
     "test:admin-capacity": "node --test scripts/test-admin-capacity.mjs",
-    "prebuild": "npm run check:dialogs && npm run test:remember-me && npm run test:meter-import-feedback && npm run test:unit-meter-availability && npm run test:subscription-capacity && npm run test:admin-capacity && npm run test:subscription-admin-feedback && npm run test:sidebar-layout && npm run test:unit-floor-labels",
+    "prebuild": "npm run check:dialogs && npm run test:remember-me && npm run test:meter-import-feedback && npm run test:unit-meter-availability && npm run test:subscription-capacity && npm run test:admin-capacity && npm run test:subscription-admin-feedback && npm run test:sidebar-layout && npm run test:unit-floor-labels && npm run test:bulk-unit-policy",
     "test:subscription-admin-feedback": "node --test scripts/test-subscription-admin-feedback.mjs",
     "test:sidebar-layout": "node --test scripts/test-sidebar-layout.mjs",
-    "test:unit-floor-labels": "node --test scripts/test-unit-floor-labels.mjs"
+    "test:unit-floor-labels": "node --test scripts/test-unit-floor-labels.mjs",
+    "test:bulk-unit-policy": "node --test scripts/test-bulk-unit-policy.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

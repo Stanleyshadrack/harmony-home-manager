@@ -1,3 +1,6 @@
+import {BulkUnitDialog} from '@/components/units/BulkUnitDialog';
+import {useAuth} from '@/contexts/AuthContext';
+import {useQueryClient} from '@tanstack/react-query';
 import {formatUnitFloor} from '@/utils/formatUnitFloor';
 import {useSubscriptionCapacity,capacityUsage} from '@/hooks/useSubscriptionCapacity';
 import {CapacityIndicator,CapacityUpgradeDialog} from '@/components/billing/SubscriptionCapacity';
@@ -30,10 +33,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Plus, Search, Home } from 'lucide-react';
+import { Plus, Search, Home, FileSpreadsheet } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function Units() {
+  const {user}=useAuth();
+  const queryClient=useQueryClient();
+  const canImport=user?.role==='landlord'||user?.role==='super_admin';
+  const [bulkOpen,setBulkOpen]=useState(false);
   const [viewMode, setViewMode] = useViewMode('units');
   const { t } = useTranslation();
   const [searchParams] = useSearchParams();
@@ -158,7 +165,7 @@ export default function Units() {
       </div>
 
       {/* Actions Bar */}
-      <div className="flex flex-col sm:flex-row gap-4 mb-6">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap gap-4 mb-6">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
@@ -192,6 +199,7 @@ export default function Units() {
             <SelectItem value="maintenance">{t('units.maintenance')}</SelectItem>
           </SelectContent>
         </Select>
+        {canImport&&<Button variant="outline" className="gap-2" onClick={()=>setBulkOpen(true)}><FileSpreadsheet className="h-4 w-4"/>Bulk Create Units</Button>}
         <Button onClick={()=>void requestAdd()} disabled={checkingCapacity} className="gap-2">
           <Plus className="h-4 w-4" />
           {t('units.addUnit')}
@@ -244,6 +252,7 @@ export default function Units() {
         </div>
       )}
 
+      {canImport&&<BulkUnitDialog open={bulkOpen} onOpenChange={setBulkOpen} properties={properties} defaultPropertyId={filterProperty==='all'?undefined:filterProperty} onImported={async()=>{await Promise.all([refresh(),queryClient.invalidateQueries({queryKey:['water-meters']}),queryClient.invalidateQueries({queryKey:['meters']}),queryClient.invalidateQueries({queryKey:['bulk-unit-options']})]);}}/>}
       {/* Unit Form Dialog */}
     <UnitForm
   open={isFormOpen}
