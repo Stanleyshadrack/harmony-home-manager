@@ -1,3 +1,5 @@
+import {useSafeLockDraft} from '@/hooks/useSafeLockDraft';
+import {SafeDraftNotice} from '@/components/auth/SafeDraftNotice';
 import {useSubscriptionCapacity,capacityUsage,isSubscriptionLimit} from '@/hooks/useSubscriptionCapacity';
 import {CapacityIndicator,CapacityUpgradeDialog} from '@/components/billing/SubscriptionCapacity';
 import {OperationFeedbackDialog,type OperationFeedback} from '@/components/ui/OperationFeedbackDialog';
@@ -152,6 +154,7 @@ export function PropertyForm({ open, onOpenChange, property }: PropertyFormProps
     handleSubmit,
     setValue,
     watch,
+    getValues,
     reset,
     formState: { errors },
   } = useForm<PropertyFormData>({
@@ -193,6 +196,8 @@ export function PropertyForm({ open, onOpenChange, property }: PropertyFormProps
   }, [property, open, reset]);
 
   const propertyType = watch('propertyType');
+  const draft=useSafeLockDraft('property-layout',user?.id,open&&!property,()=>{if(submitting)return null;const v=getValues();return v.propertyType!=='apartment'||v.unitCapacity!=null?{propertyType:v.propertyType,unitCapacity:v.unitCapacity}:null;});
+  const restoreDraft=()=>{const v=draft.restore();if(!v)return;setValue('propertyType',v.propertyType,{shouldDirty:true,shouldValidate:true});if(v.unitCapacity!=null)setValue('unitCapacity',v.unitCapacity,{shouldDirty:true,shouldValidate:true});};
 
 //  const [submitting, setSubmitting] = useState(false);
 
@@ -237,6 +242,7 @@ const handleFormSubmit = async (data: PropertyFormData) => {
         : t('properties.createSuccess', 'Property created successfully'),
     });
 
+    draft.discard();
     reset();
     setAmenities([]);
     setSelectedCompany(null);
@@ -279,6 +285,7 @@ const handleFormSubmit = async (data: PropertyFormData) => {
           </DialogDescription>
         </DialogHeader>
 
+        {!property&&draft.available&&<SafeDraftNotice onRestore={restoreDraft} onDiscard={draft.discard}/>}
         {!property&&capacity.data&&<CapacityIndicator subscription={capacity.data} kind="properties" onUpgrade={()=>setUpgradeOpen(true)}/>}
         <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-2">

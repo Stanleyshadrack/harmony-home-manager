@@ -60,7 +60,7 @@ export function IdleLockPreferences() {
             </p>
             <p className="text-xs text-muted-foreground">Lock this session now without waiting for the inactivity timer.</p>
           </div>
-          <Button variant="outline" onClick={() => lockSession('manual')}>
+          <Button variant="outline" onClick={() => lockSession('manual',true,undefined,user??undefined)}>
             <LockKeyhole className="mr-2 h-4 w-4"/> Lock now
           </Button>
         </div>

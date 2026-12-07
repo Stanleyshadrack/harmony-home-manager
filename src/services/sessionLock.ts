@@ -100,13 +100,14 @@ export function lockSession(reason:LockInfo['reason']='manual',announce=true,idl
  const signed=accountFromToken(accessToken);
  const owner=account??signed;
  if(!owner)return;
- const info:LockInfo={...owner,path:safePath(window.location.pathname,'/dashboard'),at:remote?.at??Date.now(),reason,idleMinutes,
- lockId:remote?.lockId??(typeof globalThis.crypto?.randomUUID==='function'?crypto.randomUUID():String(Date.now())+'-'+Math.random()),status:remote?.status??(accessToken||refreshToken?'pending':'unconfirmed')};
+ const sameCredential=!signed||signed.id===owner.id;
+ const info:LockInfo={id:owner.id,email:owner.email,loginIdentity:owner.loginIdentity,managedAuth:owner.managedAuth,role:owner.role,path:safePath(window.location.pathname,'/dashboard'),at:remote?.at??Date.now(),reason,idleMinutes,
+ lockId:remote?.lockId??(typeof globalThis.crypto?.randomUUID==='function'?crypto.randomUUID():String(Date.now())+'-'+Math.random()),status:remote?.status??(sameCredential&&(accessToken||refreshToken)?'pending':'unconfirmed')};
  window.dispatchEvent(new CustomEvent(SESSION_LOCK_CAPTURE_EVENT,{detail:{accountId:owner.id,path:info.path}}));
  writeLock(info);
  if(announce)broadcast(info);
- if(!remote&&(accessToken||refreshToken)){pendingCredentials={accessToken,refreshToken,lockId:info.lockId};void retryServerLock();}
- if(remote&&signed?.id!==owner.id)tokenService.detachTab();else tokenService.clearTokens();
+ if(!remote&&sameCredential&&(accessToken||refreshToken)){pendingCredentials={accessToken,refreshToken,lockId:info.lockId};void retryServerLock();}
+ if(!sameCredential||(remote&&signed?.id!==owner.id))tokenService.detachTab();else tokenService.clearTokens();
  window.dispatchEvent(new Event(SESSION_LOCK_EVENT));
  // A remote tab may close before the revocation result arrives.
  if(remote?.status==='pending')window.setTimeout(()=>{const current=readLockInfo();if(current?.lockId===remote.lockId&&current.status==='pending')writeLock({...current,status:'unconfirmed'});},12000);

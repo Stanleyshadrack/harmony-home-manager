@@ -1,3 +1,5 @@
+import {useSafeLockDraft} from '@/hooks/useSafeLockDraft';
+import {SafeDraftNotice} from '@/components/auth/SafeDraftNotice';
 import {formatUnitFloor} from '@/utils/formatUnitFloor';
 import {useSubscriptionCapacity,capacityUsage,isSubscriptionLimit} from '@/hooks/useSubscriptionCapacity';
 import {CapacityIndicator,CapacityUpgradeDialog} from '@/components/billing/SubscriptionCapacity';
@@ -107,6 +109,7 @@ export function UnitForm({
     handleSubmit,
     setValue,
     watch,
+    getValues,
     reset,
     formState: { errors },
   } = useForm<UnitFormData>({
@@ -137,6 +140,8 @@ export function UnitForm({
   const capacityBlocked = !unit && (!selectedProperty || selectedProperty.unitCapacity == null || selectedProperty.remainingUnits == null || selectedProperty.remainingUnits <= 0);
   const unitType = watch("unitType");
   const status = watch("status");
+  const draft=useSafeLockDraft("unit-layout",user?.id,open&&!unit,()=>{if(savingRef.current)return null;const v=getValues();return v.unitType!=="one_bedroom"||Number(v.bedrooms)!==1||Number(v.bathrooms)!==1||v.unitFloor!=null?{unitType:v.unitType,bedrooms:v.bedrooms,bathrooms:v.bathrooms,unitFloor:v.unitFloor}:null;});
+  const restoreDraft=()=>{const v=draft.restore();if(!v)return;setValue("unitType",v.unitType,{shouldDirty:true,shouldValidate:true});setValue("bedrooms",v.bedrooms,{shouldDirty:true,shouldValidate:true});setValue("bathrooms",v.bathrooms,{shouldDirty:true,shouldValidate:true});setValue("unitFloor",v.unitFloor,{shouldDirty:true,shouldValidate:true});};
 
   /* =========================
      FILTER METERS
@@ -200,6 +205,7 @@ export function UnitForm({
         }
       }
       await onSubmit(data);
+      draft.discard();
       reset();
       onOpenChange(false);
     }catch(error){
@@ -255,6 +261,7 @@ export function UnitForm({
           </DialogDescription>
         </DialogHeader>
 
+        {!unit&&draft.available&&<SafeDraftNotice onRestore={restoreDraft} onDiscard={draft.discard}/>}
         {!unit&&subscriptionCapacity.data&&<CapacityIndicator subscription={subscriptionCapacity.data} kind="units" onUpgrade={()=>setUpgradeOpen(true)}/>}
         <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-6">
 

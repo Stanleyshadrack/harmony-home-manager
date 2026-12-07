@@ -10,6 +10,7 @@ import {
 
 import { jwtDecode } from "jwt-decode";
 import { tokenService } from "@/services/tokenService";
+import {readLockInfo} from "@/services/sessionLock";
 import { JwtPayload } from "@/types/auth";
 import { apiRequest } from "@/api/https";
 
@@ -244,6 +245,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   ========================= */
 
   const logout = useCallback(() => {
+    if(!readLockInfo())window.dispatchEvent(new Event('apartment:discard-lock-drafts'));
     const accessToken = tokenService.getAccessToken();
     // Best-effort authenticated, keepalive request: an immediate navigation
     // must not cancel the logout audit write or refresh-token revocation.

@@ -42,7 +42,7 @@ export function SessionLockManager() {
   const keepAlive = () => {
     if (!user || readLockInfo()) return;
     if (!tokenService.getAccessToken()) {
-      lockSession('other-tab');
+      lockSession('other-tab',true,undefined,user);
       return;
     }
 
@@ -101,7 +101,7 @@ export function SessionLockManager() {
       return;
     }
     if (!tokenService.getAccessToken()) {
-      lockSession('other-tab');
+      lockSession('other-tab',true,undefined,user);
       return;
     }
 
@@ -199,7 +199,7 @@ export function SessionLockManager() {
       open={remainingMs !== null}
       remainingMs={remainingMs ?? WARNING_MS}
       onKeepAlive={keepAlive}
-      onLockNow={() => lockSession('manual')}
+      onLockNow={() => lockSession('manual',true,undefined,user??undefined)}
     />
   );
 }
