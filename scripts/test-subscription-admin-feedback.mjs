@@ -1,0 +1,11 @@
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import ts from 'typescript';
+const src=await readFile(new URL('../src/utils/subscriptionAdminFeedback.ts',import.meta.url),'utf8');
+const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {subscriptionAdminFailure}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+test('missing enterprise quotation has clear corrective action',()=>{const r=subscriptionAdminFailure(new Error('[HTTP 400] POST /api/subscriptions/admin: Configure an Enterprise quotation first (Reference: secret)'));assert.equal(r.title,'Enterprise quotation required');assert.match(r.guidance,/Open Quote/);assert.doesNotMatch(JSON.stringify(r),/HTTP 400|Reference: secret|\/api\//);});
+test('shortening existing term is explained',()=>assert.equal(subscriptionAdminFailure(new Error('Complimentary grant cannot shorten an existing active term')).title,'Existing subscription term protected'));
+test('paid coverage and unresolved payments are distinct',()=>{assert.equal(subscriptionAdminFailure(new Error('An existing verified paid term must be preserved.')).title,'Paid subscription protected');assert.equal(subscriptionAdminFailure(new Error('A subscription payment is awaiting confirmation or reconciliation.')).title,'Payment awaiting review');});
+test('unknown error does not leak backend diagnostics',()=>assert.doesNotMatch(JSON.stringify(subscriptionAdminFailure(new Error('SQLException internal secret'))),/SQLException|internal secret/));

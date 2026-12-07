@@ -11,7 +11,9 @@ export type Dashboard={companies:PortfolioCompany[];metrics:{collectionsMonth:nu
 const ROOT='/api/subscriptions/admin';
 const get=<T,>(suffix:string)=>apiRequest<null,T>({path:ROOT+suffix,method:'GET'});
 const write=<T,B,>(suffix:string,body:B,method:'PUT'|'POST'='PUT')=>apiRequest<B,T>({path:ROOT+suffix,method,body,retry:false});
+export type GrantPreview={eligible:boolean;blockers:{code:string;message:string}[];minimumDays:number;proposedEndDate:string|null;existingEndDate:string|null;maxProperties:number|null;maxUnits:number|null;currentProperties:number;currentUnits:number};
 export const subscriptionAdmin={
+ grantPreview:(id:number,plan:SubscriptionPlan,days:number)=>get<GrantPreview>('/companies/'+id+'/grant-preview?plan='+encodeURIComponent(plan)+'&days='+days),
  portfolio:()=>get<PortfolioCompany[]>('/portfolio'),dashboard:()=>get<Dashboard>('/dashboard'),
  history:(id?:number)=>get<AdminEvent[]>('/history'+(id==null?'':'?companyId='+id)),
  act:(id:number,body:{action:string;reason:string;plan?:SubscriptionPlan;days?:number})=>write<unknown,typeof body>('/companies/'+id+'/action',body,'POST'),

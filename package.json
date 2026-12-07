@@ -15,7 +15,8 @@
     "test:unit-meter-availability": "node --test scripts/test-unit-meter-availability.mjs",
     "test:subscription-capacity": "node --test scripts/test-subscription-capacity.mjs",
     "test:admin-capacity": "node --test scripts/test-admin-capacity.mjs",
-    "prebuild": "npm run check:dialogs && npm run test:remember-me && npm run test:meter-import-feedback && npm run test:unit-meter-availability && npm run test:subscription-capacity && npm run test:admin-capacity"
+    "prebuild": "npm run check:dialogs && npm run test:remember-me && npm run test:meter-import-feedback && npm run test:unit-meter-availability && npm run test:subscription-capacity && npm run test:admin-capacity && npm run test:subscription-admin-feedback",
+    "test:subscription-admin-feedback": "node --test scripts/test-subscription-admin-feedback.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
