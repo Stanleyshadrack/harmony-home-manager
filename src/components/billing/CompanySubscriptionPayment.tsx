@@ -43,6 +43,7 @@ export function CompanySubscriptionPayment({companyName,selection,onClose,onRefr
  const [phone,setPhone]=useState(''),[busy,setBusy]=useState(false),[feedback,setFeedback]=useState<OperationFeedback|null>(null),[revision,setRevision]=useState(0);
  const id=useRef(''),submitting=useRef(false),knownPaid=useRef<Set<number>|null>(null);
  const blocked=records.some(pending);
+ useEffect(()=>{if(!records.some(i=>i.status==='PENDING'||i.status==='INITIATING'))return;const timer=window.setInterval(()=>{if(document.visibilityState==='visible')setRevision(n=>n+1);},15000);return()=>window.clearInterval(timer);},[records]);
  useEffect(()=>{onAvailability(enabled&&!loading&&!error,blocked);},[enabled,loading,error,blocked]);
  useEffect(()=>{if(selection){setPhone('');id.current=globalThis.crypto.randomUUID();}},[selection]);
  useEffect(()=>{
@@ -60,7 +61,7 @@ export function CompanySubscriptionPayment({companyName,selection,onClose,onRefr
   if(!/^(?:0[17]\\d{8}|(?:\\+?254)[17]\\d{8})$/.test(phone.trim())){setFeedback({kind:'warning',title:'Check M-Pesa number',message:'Enter a valid Kenyan mobile number.'});return;}
   submitting.current=true;setBusy(true);
   try{
-   const invoice=await subscriptionPayments.pay({plan:selection.plan,billingCycle:selection.cycle,phone:phone.trim(),requestId:id.current});
+   const invoice=await subscriptionPayments.pay({plan:selection.plan,billingCycle:selection.cycle,phone:phone.trim(),requestId:id.current,expectedAmount:selection.price,expectedProperties:selection.properties,expectedUnits:selection.units});
    onClose();setRevision(n=>n+1);
    setFeedback(invoice.status==='PAID'?{kind:'success',title:'Subscription payment confirmed',message:'The server has verified the payment.',guidance:'Review the subscription and download your receipt.'}:invoice.status==='PENDING'?{kind:'info',title:'Check your phone',message:'The payment request was submitted. Approve the M-Pesa prompt on your phone.',guidance:'Your subscription changes only after server verification. Refresh payment history to check the result.'}:{kind:'warning',title:'Payment needs confirmation',message:'The payment could not be confirmed yet.',guidance:'Check your payment history and contact the administrator if the status requires review. Do not pay again while it is pending.'});
   }catch{onClose();setRevision(n=>n+1);setFeedback({kind:'error',title:'Payment request could not be confirmed',message:'No subscription activation has been confirmed.',guidance:'Refresh payment history before retrying. Contact the administrator if a payment is pending or requires review.'});}
