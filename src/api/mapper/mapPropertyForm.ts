@@ -9,6 +9,7 @@ export function mapPropertyFormToCreateDTO(
 ): CreatePropertyFormData {
   return {
     name: form.name,
+    unitCapacity: form.unitCapacity,
     address: form.address,
     city: form.city,
     state: form.state,

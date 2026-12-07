@@ -25,6 +25,9 @@ const mapApiProperty = (p: any): Property => ({
   postalCode: safe(p.postalCode),
   propertyType: p.propertyType?.toLowerCase() ?? 'apartment',
   totalUnits: p.totalUnits ?? 0,
+  unitCapacity: p.unitCapacity ?? null,
+  registeredUnits: p.registeredUnits,
+  remainingUnits: p.remainingUnits ?? null,
   occupiedUnits: p.occupiedUnits ?? 0,
   amenities: p.amenities ?? [],
   photos: [],
@@ -234,6 +237,7 @@ export function mapUnitFromApi(api: PropertyUnitApiResponse): Unit {
     deposit: api.deposit,
 
     squareFeet: api.squareFeet ?? 0,
+    unitFloor: api.unitFloor ?? null,
 
     status: api.status.toLowerCase() as Unit["status"],
 
@@ -253,6 +257,7 @@ export function mapUnitFromApi(api: PropertyUnitApiResponse): Unit {
 ====================================================== */
 
 export function useUnits() {
+  const queryClient = useQueryClient();
   const { user, isLoading: authLoading } = useAuth();
   const [units, setUnits] = useState<Unit[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -300,6 +305,7 @@ export function useUnits() {
       );
       const unit = mapUnitFromApi(apiUnit);
       setUnits((prev) => [...prev, unit]);
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['properties'] }), queryClient.invalidateQueries({ queryKey: ['propertyStats'] })]);
       return unit;
     } finally {
       setIsLoading(false);
@@ -336,6 +342,7 @@ export function useUnits() {
     try {
       await PropertyUnitsApi.delete(id);
       setUnits((prev) => prev.filter((u) => u.id !== id));
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['properties'] }), queryClient.invalidateQueries({ queryKey: ['propertyStats'] })]);
     } finally {
       setIsLoading(false);
     }

@@ -151,6 +151,11 @@ export function PropertyCard({
 
           </div>
 
+          <div className="rounded-md bg-muted/50 p-2 text-sm">
+            <div>Registered: {stats?.registeredUnits ?? property.registeredUnits ?? '—'}</div>
+            <div>Total capacity: {stats?.unitCapacity ?? property.unitCapacity ?? 'Not configured'}</div>
+            <div>Remaining: {stats?.remainingUnits ?? property.remainingUnits ?? '—'}</div>
+          </div>
           {/* Landlord */}
           {/* Owner */}
 {owner && (
