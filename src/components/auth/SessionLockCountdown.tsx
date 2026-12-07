@@ -38,7 +38,7 @@ export function SessionLockCountdown({
   return (
     <AlertDialog open={open}>
       <AlertDialogContent
-        className="w-[calc(100vw-2rem)] max-w-sm rounded-xl"
+        className="w-[calc(100vw-2rem)] max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl p-5 sm:p-6"
         onEscapeKeyDown={event => event.preventDefault()}
       >
         <AlertDialogHeader className="items-center text-center sm:text-center">
@@ -47,8 +47,8 @@ export function SessionLockCountdown({
           </div>
           <AlertDialogTitle>Screen locking soon</AlertDialogTitle>
           <AlertDialogDescription className="text-center">
-            Your session is about to lock due to inactivity.
-            Select <strong>Keep Alive</strong> to continue working.
+            To protect your account, Harmony will lock after inactivity.
+            Select <strong>Continue working</strong> to stay signed in.
           </AlertDialogDescription>
         </AlertDialogHeader>
 
@@ -84,7 +84,7 @@ export function SessionLockCountdown({
           </div>
           <p className="flex items-center gap-1.5 text-center text-xs text-muted-foreground">
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            Your session will require sign-in after locking.
+            You will need to authenticate again. Unsaved changes may be lost.
           </p>
         </div>
 
@@ -103,7 +103,7 @@ export function SessionLockCountdown({
             disabled={remaining <= 0}
             className="min-h-11 flex-1"
           >
-            Keep Alive
+            Continue working
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

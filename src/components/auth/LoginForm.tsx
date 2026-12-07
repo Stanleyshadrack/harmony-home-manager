@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from 'sonner';
-import { Eye, EyeOff, Loader2, LogIn, Lock } from 'lucide-react';
+import { Eye, EyeOff, Loader2, LogIn, Lock, Fingerprint } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
   isAccountLocked,
@@ -233,7 +233,7 @@ navigate(restoredPath, { replace: true });
         <Input
           id="email"
           type="email"
-          placeholder="name@example.com"
+          placeholder="name@example.com" autoComplete="username"
           {...register('email')}
           className={errors.email ? 'border-destructive' : ''}
         />
@@ -258,7 +258,7 @@ navigate(restoredPath, { replace: true });
           <Input
             id="password"
             type={showPassword ? 'text' : 'password'}
-            placeholder="••••••••"
+            placeholder="••••••••" autoComplete="current-password"
             {...register('password')}
             className={errors.password ? 'border-destructive pr-10' : 'pr-10'}
           />
@@ -267,6 +267,7 @@ navigate(restoredPath, { replace: true });
             variant="ghost"
             size="icon"
             className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
+            aria-label={showPassword?"Hide password":"Show password"}
             onClick={() => setShowPassword(!showPassword)}
           >
             {showPassword ? (
@@ -306,7 +307,7 @@ navigate(restoredPath, { replace: true });
 
       </div>
 
-      {passkeysEnabled&&<Button variant="outline" className="w-full" type="button" disabled={isSubmitting||isLoading} onClick={passwordlessLogin}>Sign in with a passkey</Button>}
+      {passkeysEnabled&&<Button variant="outline" className="w-full" type="button" disabled={isSubmitting||isLoading} onClick={passwordlessLogin}><Fingerprint className="h-5 w-5"/> Sign in with a passkey</Button>}
       <GoogleSignIn onRequireOTP={email => onRequireOTP?.(email, null, watch('rememberMe') === true)} />
 
       <p className="text-center text-sm text-muted-foreground">

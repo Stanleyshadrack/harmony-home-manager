@@ -118,7 +118,7 @@ export function DashboardLayout({ children, title, breadcrumbs }: DashboardLayou
           <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]">
             <div className="container min-w-0 w-full px-4 py-5 sm:px-6 sm:py-6">
               {displayTitle && (
-                <h1 className="text-2xl font-bold mb-6">{displayTitle}</h1>
+                <h1 className="mb-6 break-words text-2xl font-semibold tracking-tight sm:text-[28px]">{displayTitle}</h1>
               )}
               {children}
             </div>
