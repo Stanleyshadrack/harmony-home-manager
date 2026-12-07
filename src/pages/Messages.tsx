@@ -25,6 +25,7 @@ import { UserAvatar } from '@/components/profile/UserAvatar';
 import { LastSeen } from '@/components/presence/LastSeen';
 import { useAuth } from '@/contexts/AuthContext';
 import { encryptionSupported } from '@/services/chatE2EE';
+import { LinkedDevices } from '@/components/messages/LinkedDevices';
 import type { Conversation, Message, NewConversationData } from '@/types/message';
 import { useToast } from '@/hooks/use-toast';
 
@@ -33,7 +34,7 @@ export default function Messages() {
   const { user } = useAuth();
   const location = useLocation();
   const {
-    conversations, isLoading: loadingConversations, error: conversationsError, encryptionError,
+    conversations, isLoading: loadingConversations, error: conversationsError, encryptionError,encryptionReady,refreshIdentity,
     createConversation, markAsRead, refreshConversations,
   } = useConversations();
 
@@ -196,7 +197,7 @@ export default function Messages() {
     }
   };
 
-  const canSend = (!selectedConversation?.e2eeEnabled || encryptionSupported()) &&
+  const canSend = (!selectedConversation?.e2eeEnabled || encryptionSupported()&&encryptionReady) &&
     (!selectedConversation ||
     selectedConversation.type === 'DIRECT' ||
     !selectedConversation.adminsOnlySend ||
@@ -215,7 +216,8 @@ export default function Messages() {
           {encryptionError}
         </p>
       )}
-      <div className="mb-2 flex justify-end">
+      <div className="mb-2 flex flex-wrap justify-end gap-2">
+        {user&&<LinkedDevices key={user.id} userId={Number(user.id)} onChanged={refreshIdentity}/> }
         <ChatCallControls conversation={selectedConversation}
           conversations={conversations} onSelectConversation={select} />
         <GroupCallControls conversation={selectedConversation}
@@ -341,8 +343,7 @@ export default function Messages() {
               {selectedConversation.e2eeEnabled ? (
                 <p className="flex shrink-0 items-center gap-2 border-b bg-emerald-500/5 p-2 text-xs text-muted-foreground">
                   <Lock className="h-4 w-4 shrink-0" />
-                  <span>End-to-end encrypted on this browser (beta). The server cannot read new message text or attachments.
-                    Older history and group details may be unencrypted. No multi-device key recovery yet.</span>
+                  <span>End-to-end encrypted for trusted devices (beta). New encrypted messages reach linked browsers. Earlier messages may require the original device; older legacy history and group details may be unencrypted.</span>
                 </p>
               ) : (
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-amber-500/5 p-2 text-xs">
@@ -350,7 +351,7 @@ export default function Messages() {
                     Legacy chat: messages are not end-to-end encrypted.</span>
                   {(selectedConversation.type === 'DIRECT' || selectedConversation.currentUserAdmin) && (
                     <Button type="button" size="sm" variant="outline"
-                      disabled={!encryptionSupported()}
+                      disabled={!encryptionReady}
                       onClick={() => void enableEncryption()}>
                       Enable encryption
                     </Button>
@@ -373,7 +374,7 @@ export default function Messages() {
               />
               {!canSend && (
                 <p className="border-t bg-muted p-3 text-center text-sm text-muted-foreground">
-                  Only group admins can send messages in this group.
+                  {selectedConversation.e2eeEnabled&&!encryptionReady?'Link this browser to send encrypted messages.':'Only group admins can send messages in this group.'}
                 </p>
               )}
               <TypingIndicator typingUsers={typingUsers.map(member => member.name)}
@@ -381,7 +382,7 @@ export default function Messages() {
               <MessageInput onSend={send} onUploadFile={uploadFile}
                 onTypingChange={updateTyping} disabled={!canSend}
                 placeholder={canSend ? 'Type a message…' : selectedConversation.e2eeEnabled &&
-                  !encryptionSupported() ? 'HTTPS required for encrypted messages' : 'Only admins can send'} />
+                  !encryptionReady ? 'Trusted messaging device required' : 'Only admins can send'} />
             </>
           ) : (
             <CardContent className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-center">

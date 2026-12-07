@@ -37,6 +37,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 type CompanyOption = { id: number; name: string };
 
 const propertySchema = z.object({
+  unitCapacity: z.coerce.number().int().min(1, 'Enter a positive whole number').max(2147483647),
   name: z.string().min(1, 'Property name is required'),
   address: z.string().min(1, 'Address is required'),
   city: z.string().min(1, 'City is required'),
@@ -151,6 +152,7 @@ export function PropertyForm({ open, onOpenChange, property }: PropertyFormProps
     resolver: zodResolver(propertySchema),
     defaultValues: {
       name: property?.name || '',
+      unitCapacity: property?.unitCapacity ?? undefined,
       address: property?.address || '',
       city: property?.city || '',
       state: property?.state || '',
@@ -166,6 +168,7 @@ export function PropertyForm({ open, onOpenChange, property }: PropertyFormProps
     if (open) {
       reset({
         name: property?.name || '',
+      unitCapacity: property?.unitCapacity ?? undefined,
         address: property?.address || '',
         city: property?.city || '',
         state: property?.state || '',
@@ -188,6 +191,10 @@ export function PropertyForm({ open, onOpenChange, property }: PropertyFormProps
 //  const [submitting, setSubmitting] = useState(false);
 
 const handleFormSubmit = async (data: PropertyFormData) => {
+  if (property && (data.unitCapacity ?? 0) < (property.registeredUnits ?? 0)) {
+    toast({ variant: 'destructive', title: 'Invalid capacity', description: `Capacity cannot be below ${property.registeredUnits} registered units.` });
+    return;
+  }
   if (!property && isSuperAdmin && !selectedCompany) {
     toast({ variant: 'destructive', title: 'Company is required',
       description: 'Search for and select the company that will own this property.' });
@@ -214,7 +221,7 @@ const handleFormSubmit = async (data: PropertyFormData) => {
       await PropertyApi.create(payload);
     }
 
-    await queryClient.invalidateQueries({ queryKey: ['properties'] });
+    await Promise.all([queryClient.invalidateQueries({ queryKey: ['properties'] }), queryClient.invalidateQueries({ queryKey: ['propertyStats'] })]);
 
     toast({
       title: t('common.success'),
@@ -364,6 +371,12 @@ const handleFormSubmit = async (data: PropertyFormData) => {
               )}
             </div>
 
+            <div className="space-y-2">
+              <Label htmlFor="unitCapacity">Total Number of Units *</Label>
+              <Input id="unitCapacity" type="number" min={Math.max(1, property?.registeredUnits ?? 0)} step={1} {...register('unitCapacity', { valueAsNumber: true })} required />
+              {property && <p className="text-xs text-muted-foreground">{property.registeredUnits ?? '—'} registered units. Capacity cannot be lower than the registered count.</p>}
+              {errors.unitCapacity && <p className="text-sm text-destructive">{errors.unitCapacity.message}</p>}
+            </div>
             <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="address">{t('properties.address')} *</Label>
               <Input

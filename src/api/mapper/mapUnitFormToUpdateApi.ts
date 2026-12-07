@@ -13,13 +13,14 @@ export function mapUnitFormToUpdateApi(
     unitNumber: form.unitNumber,
 
     type: UNIT_TYPE_MAP[form.unitType],
+    customUnitType: form.unitType === 'custom' ? form.customUnitType?.trim() : null,
 
     status: UNIT_STATUS_MAP[form.status],
 
     bedrooms: form.bedrooms,
     bathrooms: form.bathrooms,
 
-    squareFeet: form.squareFeet,
+    unitFloor: form.unitFloor,
 
     monthlyRent: form.monthlyRent,
     deposit: form.deposit,

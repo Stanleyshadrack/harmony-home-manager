@@ -10,6 +10,9 @@ export interface Property {
   postalCode: string;
   propertyType: 'apartment' | 'house' | 'commercial' | 'mixed';
   totalUnits: number;
+  unitCapacity?: number | null;
+  registeredUnits?: number;
+  remainingUnits?: number | null;
   occupiedUnits: number;
   amenities: string[];
   photos: string[];
@@ -27,10 +30,12 @@ export interface Unit {
 
   unitNumber: string;
   unitType: UnitType;
+  customUnitType?: string | null;
 
   bedrooms: number;
   bathrooms: number;
-  squareFeet: number;
+  squareFeet?: number;
+  unitFloor?: number | null;
 
     lastReading?: number
   lastReadingDate?: string
@@ -53,6 +58,7 @@ export interface Unit {
 }
 
 export interface PropertyFormData {
+  unitCapacity?: number;
   name: string;
   address: string;
   city: string;
@@ -69,10 +75,12 @@ export interface UnitFormData {
   unitNumber: string;
 
   unitType: UnitType;
+  customUnitType?: string | null;
 
   bedrooms: number;
   bathrooms: number;
-  squareFeet: number;
+  squareFeet?: number;
+  unitFloor?: number | null;
 
    lastReading: string,
  lastReadingDate: string,

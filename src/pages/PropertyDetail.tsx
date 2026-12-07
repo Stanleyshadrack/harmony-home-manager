@@ -258,12 +258,15 @@ const landlord = property?.landlordId
 </div>
 
 
+      <div className="mb-4 rounded-lg border p-3 text-sm">
+        Total Number of Units: {property?.unitCapacity ?? 'Not configured'} · Registered: {property?.registeredUnits ?? totalUnits} · Remaining: {property?.remainingUnits ?? '—'}
+      </div>
       {/* Stats */}
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 mb-6">
 
         <Stat
-          title="Total Units"
+          title="Registered Units"
           value={totalUnits}
           subtitle={`${occupiedUnits} occupied, ${vacantUnits} vacant, ${maintenanceUnits} maintenance`}
           icon={<Home />}
@@ -520,7 +523,7 @@ function UnitCard({ unit, getStatusColor }: any) {
           <CardTitle>{unit.unitNumber}</CardTitle>
 
           <p className="text-sm capitalize text-muted-foreground">
-            {unit.unitType.replace("_", " ")}
+            {unit.unitType === "custom" ? unit.customUnitType || "Custom" : unit.unitType.replace("_", " ")}
           </p>
         </div>
 

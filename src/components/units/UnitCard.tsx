@@ -42,6 +42,7 @@ case 'maintenance':
       two_bedroom: '2 Bedroom',
       three_bedroom: '3 Bedroom',
       penthouse: 'Penthouse',
+      custom: unit.customUnitType || 'Custom',
     };
     return labels[type];
   };
@@ -116,7 +117,7 @@ case 'maintenance':
             </div>
             <div className="flex items-center gap-1 text-muted-foreground">
               <Square className="h-4 w-4" />
-              <span>{unit.squareFeet ? `${unit.squareFeet} sqft` : 'N/A'}</span>
+              <span>{unit.unitFloor == null ? 'Floor not set' : unit.unitFloor === 0 ? 'Ground floor' : `Floor ${unit.unitFloor}`}</span>
             </div>
           </div>
 

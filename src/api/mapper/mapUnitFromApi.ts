@@ -11,6 +11,7 @@ const UNIT_TYPE_MAP: Record<UnitType, CreatePropertyUnitFormData["type"]> = {
   two_bedroom: "TWO_BEDROOM",
   three_bedroom: "THREE_BEDROOM",
   penthouse: "PENTHOUSE",
+  custom: "CUSTOM",
 };
 
 const STATUS_MAP: Record<
@@ -32,13 +33,14 @@ export function mapUnitFormToApi(
     unitNumber: form.unitNumber,
 
     type: UNIT_TYPE_MAP[form.unitType],
+    customUnitType: form.unitType === 'custom' ? form.customUnitType?.trim() : null,
 
     status: STATUS_MAP[form.status],
 
     bedrooms: form.bedrooms,
     bathrooms: form.bathrooms,
 
-    squareFeet: form.squareFeet ?? 0,
+    unitFloor: form.unitFloor,
 
     monthlyRent: form.monthlyRent,
     deposit: form.deposit,

@@ -1,11 +1,13 @@
 export interface CreatePropertyUnitFormData {
   propertyId: number;
   unitNumber: string;
-  type: "STUDIO" | "ONE_BEDROOM" | "TWO_BEDROOM" | "THREE_BEDROOM" | "PENTHOUSE";
+  type: "STUDIO" | "ONE_BEDROOM" | "TWO_BEDROOM" | "THREE_BEDROOM" | "PENTHOUSE" | "CUSTOM";
   status: "VACANT" | "OCCUPIED" | "MAINTENANCE";
+  customUnitType?: string | null;
   bedrooms: number;
   bathrooms: number;
-  squareFeet: number;
+  squareFeet?: number;
+  unitFloor?: number | null;
   monthlyRent: number;
   deposit: number;
   meterId?: number | null;
@@ -22,12 +24,15 @@ export interface PropertyUnitApiResponse {
     | "ONE_BEDROOM"
     | "TWO_BEDROOM"
     | "THREE_BEDROOM"
-    | "PENTHOUSE";
+    | "PENTHOUSE"
+    | "CUSTOM";
 
+  customUnitType?: string | null;
   bedrooms: number;
   bathrooms: number;
 
-  squareFeet: number;
+  squareFeet?: number;
+  unitFloor?: number | null;
 
   monthlyRent: number;
   deposit: number;
@@ -60,14 +65,17 @@ export interface CreateUnitApiDto {
     | "ONE_BEDROOM"
     | "TWO_BEDROOM"
     | "THREE_BEDROOM"
-    | "PENTHOUSE";
+    | "PENTHOUSE"
+    | "CUSTOM";
 
   status: "VACANT" | "OCCUPIED" | "MAINTENANCE";
 
+  customUnitType?: string | null;
   bedrooms: number;
   bathrooms: number;
 
-  squareFeet: number;
+  squareFeet?: number;
+  unitFloor?: number | null;
 
   monthlyRent: number;
   deposit: number;

@@ -1,9 +1,9 @@
-import { chatApi } from '@/api/service/chatApi';
+import { chatApi, type ChatDevice } from '@/api/service/chatApi';
 import type { Message } from '@/types/message';
 
 // E2EE v1: Web Crypto P-256 ECDH + HKDF-SHA256 + AES-256-GCM.
 // Per-message random content keys are wrapped independently for every member.
-// This is NOT Signal's Double Ratchet, has no key backup or multi-device support,
+// This is NOT Signal's Double Ratchet; linked devices use independent private keys, no backup,
 // and is not a substitute for an independently audited secure messenger.
 const DB_NAME = 'propmanager-e2ee-v1';
 const STORE = 'identities';
@@ -14,15 +14,15 @@ export interface EncryptedPayload {
   ciphertext: string;
   cipherIv: string;
   ephemeralPublicKey: string;
-  recipientKeys: Array<{ userId: number; wrappedKey: string; wrapIv: string }>;
+  recipientKeys: Array<{ userId: number; wrappedKey: string; wrapIv: string; deviceId?: string | null }>;
   forwarded: boolean;
 }
-export interface PublicRecipient { userId: number; publicKey: string | null }
+export interface PublicRecipient { userId: number; publicKey: string | null; deviceId?: string | null }
 export interface EncryptedContent {
   text: string;
   attachment?: { filename: string; contentType: string; fileIv: string };
 }
-type Identity = { userId: number; publicKey: string; privateKey: CryptoKey };
+type Identity = { userId: number; publicKey: string; privateKey: CryptoKey; deviceId?: string };
 
 export function encryptionSupported(): boolean {
   return typeof window !== 'undefined' && window.isSecureContext &&
@@ -111,9 +111,12 @@ async function provisionChatIdentity(userId: number): Promise<void> {
   const registered = await chatApi.identity();
   const local = await localIdentity(userId);
   if (registered) {
-    if (!local || publicCoordinates(local.publicKey) !== publicCoordinates(registered.publicKey))
-      throw new Error('Your private encryption key is on another browser/device. This device cannot decrypt or send messages. Do not reset your browser storage.');
-    return;
+    if (local && publicCoordinates(local.publicKey) === publicCoordinates(registered.publicKey)) return;
+    if(local?.deviceId){
+      const devices=await chatApi.devices();
+      if(devices.some(d=>d.deviceId===local.deviceId&&d.status==='ACTIVE'&&publicCoordinates(d.publicKey)===publicCoordinates(local.publicKey)))return;
+    }
+    throw new Error('This browser is not linked for secure messaging. Open Linked devices to request approval from a trusted browser. Keep your original browser storage.');
   }
   if (local) {
     await chatApi.registerIdentity(local.publicKey);
@@ -127,19 +130,57 @@ async function provisionChatIdentity(userId: number): Promise<void> {
   await chatApi.registerIdentity(publicKey);
 }
 
+export async function chatDeviceState(userId:number):Promise<{devices:ChatDevice[];currentId:string|null}>{
+  assertSecureContext();
+  const [devices,local]=await Promise.all([chatApi.devices(),localIdentity(userId)]);
+  const current=local?devices.find(d=>publicCoordinates(d.publicKey)===publicCoordinates(local.publicKey)):undefined;
+  return {devices,currentId:current?.deviceId??null};
+}
+export async function deviceVerificationCode(publicKey:string):Promise<string>{
+  const digest=await crypto.subtle.digest('SHA-256',encoder.encode(publicCoordinates(publicKey)));
+  return Array.from(new Uint8Array(digest).slice(0,6),x=>x.toString(16).padStart(2,'0')).join('').toUpperCase().match(/.{4}/g)!.join('-');
+}
+export async function requestChatDevice(userId:number,label:string):Promise<ChatDevice>{
+  assertSecureContext();
+  const registered=await chatApi.identity();
+  if(!registered)throw new Error('Open Messages to initialize secure messaging first.');
+  let local=await localIdentity(userId);
+  if(local&&publicCoordinates(local.publicKey)===publicCoordinates(registered.publicKey))throw new Error('This is already the original trusted browser.');
+  if(!local){
+    const pair=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},false,['deriveBits']);
+    const jwk=await crypto.subtle.exportKey('jwk',pair.publicKey);
+    local={userId,publicKey:JSON.stringify({kty:'EC',crv:'P-256',x:jwk.x,y:jwk.y}),privateKey:pair.privateKey,deviceId:crypto.randomUUID()};
+  }else if(!local.deviceId){local={...local,deviceId:crypto.randomUUID()};}
+  await saveIdentity(local);
+  return chatApi.requestDevice({deviceId:local.deviceId!,publicKey:local.publicKey,label});
+}
+export async function confirmChatDevice(userId:number,target:ChatDevice,operation:'APPROVE'|'REVOKE'):Promise<ChatDevice[]>{
+  assertSecureContext();
+  await ensureChatIdentity(userId);
+  const local=await localIdentity(userId);
+  if(!local)throw new Error('Trusted private key unavailable');
+  const approverId=local.deviceId??'legacy';
+  const challenge=await chatApi.deviceChallenge(target.deviceId,{approverId,operation});
+  const secret=await crypto.subtle.deriveBits({name:'ECDH',public:await importPublic(challenge.ephemeralPublicKey)},local.privateKey,256);
+  try{
+    const proof=bytesToB64(await crypto.subtle.digest('SHA-256',secret));
+    return await chatApi.confirmDevice(target.deviceId,{challengeId:challenge.id,proof});
+  }finally{new Uint8Array(secret).fill(0);}
+}
+
 async function importPublic(key: string): Promise<CryptoKey> {
   publicCoordinates(key);
   return crypto.subtle.importKey('jwk', JSON.parse(key) as JsonWebKey,
     { name: 'ECDH', namedCurve: 'P-256' }, false, []);
 }
 async function deriveWrappingKey(privateKey: CryptoKey, publicKey: CryptoKey,
-  conversationId: number, userId: number): Promise<CryptoKey> {
+  conversationId: number, userId: number, deviceId?: string | null): Promise<CryptoKey> {
   const secret = await crypto.subtle.deriveBits({ name: 'ECDH', public: publicKey }, privateKey, 256);
   const hkdf = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
   return crypto.subtle.deriveKey({
     name: 'HKDF', hash: 'SHA-256',
     salt: encoder.encode('propmanager-e2ee-v1'),
-    info: encoder.encode(`wrap:${conversationId}:${userId}`),
+    info: encoder.encode(`wrap:${conversationId}:${userId}${deviceId ? ':'+deviceId : ''}`),
   }, hkdf, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 
@@ -151,11 +192,14 @@ async function unwrapContentKey(conversationId: number, userId: number,
   const meta = message.crypto;
   if (!meta) throw new Error('Encrypted message is missing its recipient envelope');
   const ephemeral = await importPublic(meta.ephemeralPublicKey);
-  const wrap = await deriveWrappingKey(identity.privateKey, ephemeral, conversationId, userId);
+  const deviceId=identity.deviceId;
+  const envelope=deviceId?meta.deviceKeys?.find(k=>k.deviceId===deviceId):meta;
+  if(!envelope)throw new Error('This message predates device linking or has no envelope for this device');
+  const wrap = await deriveWrappingKey(identity.privateKey, ephemeral, conversationId, userId,deviceId);
   const raw = await crypto.subtle.decrypt({
-    name: 'AES-GCM', iv: asBuf(b64ToBytes(meta.wrapIv)),
-    additionalData: encoder.encode(`key:${conversationId}:${userId}`),
-  }, wrap, asBuf(b64ToBytes(meta.wrappedKey)));
+    name: 'AES-GCM', iv: asBuf(b64ToBytes(envelope.wrapIv)),
+    additionalData: encoder.encode(`key:${conversationId}:${userId}${deviceId?':'+deviceId:''}`),
+  }, wrap, asBuf(b64ToBytes(envelope.wrappedKey)));
   return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
 }
 
@@ -206,14 +250,16 @@ export async function encryptChatMessage(conversationId: number, userId: number,
   const ephemeralPublicKey = JSON.stringify({ kty: 'EC', crv: 'P-256', x: ephJwk.x, y: ephJwk.y });
 
   const wraps: EncryptedPayload['recipientKeys'] = [];
-  const unique = new Set<number>();
+  const unique = new Set<string>();
   for (const recipient of recipients) {
-    if (unique.has(recipient.userId)) throw new Error('Duplicate encryption recipient');
-    unique.add(recipient.userId);
+    const deviceId=recipient.deviceId??null;
+    const address=recipient.userId+':'+(deviceId??'legacy');
+    if (unique.has(address)) throw new Error('Duplicate encryption device recipient');
+    unique.add(address);
     const publicKey = recipient.publicKey!;
     // Trust on first use: detect unexpected key changes. No out-of-band
     // verification or independent key transparency is provided in v1.
-    const pinName = `propmanager:e2ee:pin:${userId}:${recipient.userId}`;
+    const pinName = `propmanager:e2ee:pin:${userId}:${recipient.userId}${deviceId?':'+deviceId:''}`;
     const fingerprint = publicCoordinates(publicKey);
     const pinned = localStorage.getItem(pinName);
     if (pinned && pinned !== fingerprint)
@@ -221,16 +267,16 @@ export async function encryptChatMessage(conversationId: number, userId: number,
     if (!pinned) localStorage.setItem(pinName, fingerprint);
 
     const wrapKey = await deriveWrappingKey(ephemeral.privateKey,
-      await importPublic(publicKey), conversationId, recipient.userId);
+      await importPublic(publicKey), conversationId, recipient.userId,deviceId);
     const wrapIv = randomIv();
     const ciphertext = await crypto.subtle.encrypt({
       name: 'AES-GCM', iv: asBuf(wrapIv),
-      additionalData: encoder.encode(`key:${conversationId}:${recipient.userId}`),
+      additionalData: encoder.encode(`key:${conversationId}:${recipient.userId}${deviceId?':'+deviceId:''}`),
     }, wrapKey, raw);
-    wraps.push({ userId: recipient.userId,
+    wraps.push({ userId: recipient.userId,deviceId,
       wrappedKey: bytesToB64(ciphertext), wrapIv: bytesToB64(wrapIv) });
   }
-  if (!unique.has(userId)) throw new Error('Sender must be included in the encryption key recipients');
+  if (!unique.has(userId+':'+(identity.deviceId??'legacy'))) throw new Error('Sender must be included in the encryption key recipients');
 
   let encryptedFile: File | undefined;
   let attachment: EncryptedContent['attachment'];
