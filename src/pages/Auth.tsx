@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Navigate, Link } from 'react-router-dom';
+import { Navigate, Link, useLocation } from 'react-router-dom';
 import { managedAuthEnabled } from '@/lib/managedAuth';
 import { useAuth } from '@/contexts/AuthContext';
 import { LoginForm } from '@/components/auth/LoginForm';
@@ -13,7 +13,7 @@ import { AwaitingApproval } from '@/components/auth/AwaitingApproval';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { ThemeSwitcher } from '@/components/ThemeSwitcher';
 import { Button } from '@/components/ui/button';
-import { Building2 } from 'lucide-react';
+import { AuthShell } from '@/components/auth/AuthShell';
 import { AuthTokens } from '@/services/tokenService';
 import { consumeUnlockDestination } from '@/services/sessionLock';
 import { jwtDecode } from 'jwt-decode';
@@ -27,7 +27,8 @@ type AuthView = 'login' | 'register' | 'force-password' | 'forgot-password' | 'r
 export default function Auth() {
   const { t } = useTranslation();
   const { user, isAuthenticated, completeLogin, isLoading } = useAuth();
-  const [authView, setAuthView] = useState<AuthView>('login');
+  const location=useLocation();
+  const [authView, setAuthView] = useState<AuthView>(()=>location.state?.recover?'forgot-password':'login');
   const [resetEmail, setResetEmail] = useState('');
   const [forcePasswordEmail, setForcePasswordEmail] = useState('');
   const [otpEmail, setOtpEmail] = useState('');
@@ -60,67 +61,7 @@ const homeByRole: Record<string, string> = {
 
 
   return (
-    <div className="min-h-screen flex">
-      {/* Left Panel - Branding */}
-      <div className="hidden lg:flex lg:w-1/2 bg-primary relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-primary via-primary to-primary/80" />
-        <div className="absolute inset-0 opacity-10">
-          <div className="absolute top-20 left-20 w-72 h-72 bg-primary-foreground rounded-full blur-3xl" />
-          <div className="absolute bottom-20 right-20 w-96 h-96 bg-primary-foreground rounded-full blur-3xl" />
-        </div>
-        
-        <div className="relative z-10 flex flex-col justify-between p-12 text-primary-foreground">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-primary-foreground/20 rounded-lg backdrop-blur">
-              <Building2 className="h-8 w-8" />
-            </div>
-            <span className="text-2xl font-bold">{t('common.appName')}</span>
-          </div>
-          
-          <div className="max-w-md">
-            <h1 className="text-4xl font-bold mb-6">
-              Property Management Made Simple
-            </h1>
-            <p className="text-lg text-primary-foreground/80 leading-relaxed">
-              Streamline your property management workflow with our comprehensive 
-              solution for landlords, property managers, and tenants.
-            </p>
-            
-            <div className="mt-12 grid grid-cols-2 gap-6">
-              <div className="p-4 bg-primary-foreground/10 rounded-lg backdrop-blur">
-                <div className="text-3xl font-bold">500+</div>
-                <div className="text-sm text-primary-foreground/70">Properties Managed</div>
-              </div>
-              <div className="p-4 bg-primary-foreground/10 rounded-lg backdrop-blur">
-                <div className="text-3xl font-bold">98%</div>
-                <div className="text-sm text-primary-foreground/70">Collection Rate</div>
-              </div>
-            </div>
-          </div>
-          
-          <div className="text-sm text-primary-foreground/60">
-            © 2024 PropManager. All rights reserved.
-          </div>
-        </div>
-      </div>
-
-      {/* Right Panel - Auth Forms */}
-      <div className="flex-1 flex flex-col">
-        {/* Header */}
-        <header className="flex items-center justify-between p-4 lg:p-6">
-          <div className="flex items-center gap-2 lg:hidden">
-            <Building2 className="h-6 w-6 text-primary" />
-            <span className="font-bold text-lg">{t('common.appName')}</span>
-          </div>
-          <div className="flex items-center gap-2 ml-auto">
-            <LanguageSwitcher />
-            <ThemeSwitcher />
-          </div>
-        </header>
-
-        {/* Form Container */}
-        <div className="flex-1 flex items-center justify-center px-4 sm:px-6 lg:px-8">
-          <div className="w-full max-w-md space-y-6">
+    <AuthShell>
             {(authView === 'login' || authView === 'register') && (
               <div className="text-center">
                 <h2 className="text-2xl font-bold tracking-tight">
@@ -132,7 +73,7 @@ const homeByRole: Record<string, string> = {
               </div>
             )}
 
-            <div className="bg-card p-6 sm:p-8 rounded-xl shadow-lg border">
+            <div className="min-w-0 rounded-2xl border bg-card p-5 shadow-sm sm:p-7">
               {authView === 'login' && (
                 <LoginForm 
                   onSwitchToRegister={() => setAuthView('register')} 
@@ -209,9 +150,6 @@ const homeByRole: Record<string, string> = {
                 />
               )}
             </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    </AuthShell>
   );
 }

@@ -10,7 +10,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { beginActivation,finishActivation,managedLogin,type Enrollment } from '@/lib/managedAuth';
-import { Building2 } from 'lucide-react';
+import { Eye,EyeOff,Fingerprint } from 'lucide-react';
+import { AuthShell } from '@/components/auth/AuthShell';
 import { passkeysEnabled, signInWithPasskey, signInPasswordless } from '@/lib/passkeys';
 
 export default function ManagedAccess({activation=false}:{activation?:boolean}){
@@ -18,6 +19,7 @@ export default function ManagedAccess({activation=false}:{activation?:boolean}){
   const [activationId,setActivationId]=useState('');
   const [credential,setCredential]=useState('');
   const [password,setPassword]=useState('');
+  const [showPassword,setShowPassword]=useState(false);
   const [confirmation,setConfirmation]=useState('');
   const [factor,setFactor]=useState('');
   const [recovery,setRecovery]=useState(false);
@@ -67,8 +69,8 @@ export default function ManagedAccess({activation=false}:{activation?:boolean}){
     }catch{setError(activation?'Activation could not be verified. Check the credential and authenticator code, or request a new credential.':'Sign-in could not be verified. Check your assigned identity and credentials, or contact your administrator.');}
     finally{setBusy(false);}
   };
-  return <div className="min-h-screen flex items-center justify-center bg-background p-4">
-    <Card className="w-full max-w-lg"><CardHeader className="space-y-3"><div className="flex items-center gap-2 text-primary"><Building2 className="h-6 w-6"/>Harmony Property Manager</div><CardTitle>{activation?'Activate your account':'Managed account sign-in'}</CardTitle><CardDescription>{activation?'Use the private activation credential issued by your administrator.':'Use your assigned identity and password, or a registered passkey. We request extra verification when your browser is not trusted.'}</CardDescription></CardHeader><CardContent className="space-y-4">
+  return <AuthShell wide={activation}>
+    <Card className="w-full rounded-2xl shadow-sm"><CardHeader className="space-y-3"><CardTitle className="text-2xl">{activation?'Activate your account':'Managed account sign-in'}</CardTitle><CardDescription>{activation?'Use the private activation credential issued by your administrator.':'Use your assigned identity and password, or a registered passkey. We request extra verification when your browser is not trusted.'}</CardDescription></CardHeader><CardContent className="space-y-4">
       {codes?<div className="space-y-4"><h2 className="font-semibold">Save your recovery codes</h2><p className="text-sm">These codes are displayed once. Keep them offline and private. Each code can be used once.</p><div className="grid gap-2 rounded-md border p-3 font-mono text-sm">{codes.map(c=><span className="break-all select-all" key={c}>{c}</span>)}</div><Button className="w-full" onClick={()=>{setCodes(null);navigate('/managed-sign-in',{replace:true})}}>I have saved my codes</Button><p className="text-xs text-muted-foreground">When signing in, wait for a fresh authenticator code or use one of your recovery codes. The enrollment code cannot be reused.</p></div>:<form className="space-y-4" onSubmit={submit}>
         <div className="space-y-1"><Label htmlFor="system-email">System identity</Label><Input id="system-email" type="email" autoComplete="username" required maxLength={255} value={email} disabled={!!enrollment||busy} onChange={e=>{setEmail(e.target.value);setNeedsFactor(false);setFactor('');setTrustDevice(false)}} /></div>
         {activation&&<>
@@ -76,7 +78,7 @@ export default function ManagedAccess({activation=false}:{activation?:boolean}){
           <div className="space-y-1"><Label htmlFor="activation-code">Activation credential</Label><Input id="activation-code" type="password" autoComplete="off" required maxLength={128} value={credential} disabled={!!enrollment||busy} onChange={e=>setCredential(e.target.value)} /></div>
         </>}
         {(!activation||enrollment)&&<>
-          <div className="space-y-1"><Label htmlFor="managed-password">{activation?'New password':'Password'}</Label><Input id="managed-password" type="password" autoComplete={activation?'new-password':'current-password'} required minLength={activation?12:undefined} maxLength={72} value={password} onChange={e=>{setPassword(e.target.value);if(!activation){setNeedsFactor(false);setFactor('');setTrustDevice(false)}}}/></div>
+          <div className="space-y-1"><Label htmlFor="managed-password">{activation?'New password':'Password'}</Label><div className="relative"><Input className="pr-12" id="managed-password" type={showPassword?"text":"password"} autoComplete={activation?'new-password':'current-password'} required minLength={activation?12:undefined} maxLength={72} value={password} onChange={e=>{setPassword(e.target.value);if(!activation){setNeedsFactor(false);setFactor('');setTrustDevice(false)}}}/><Button type="button" variant="ghost" size="icon" className="absolute right-0 top-0" aria-label={showPassword?'Hide password':'Show password'} onClick={()=>setShowPassword(v=>!v)}>{showPassword?<EyeOff/>:<Eye/>}</Button></div></div>
           {activation&&<><div className="space-y-1"><Label htmlFor="password-confirm">Confirm password</Label><Input id="password-confirm" type="password" required autoComplete="new-password" value={confirmation} onChange={e=>setConfirmation(e.target.value)}/></div>
           {enrollment&&<div className="space-y-2 rounded-md border p-3"><p className="text-sm">Scan this QR code with your authenticator application, or enter the setup key manually.</p><img className="mx-auto w-48 h-48 bg-white" alt="Authenticator enrollment QR code" src={enrollment.qrImage}/><p className="break-all font-mono text-sm select-all">{enrollment.secret}</p></div>}</>}
           {!activation&&passkeysEnabled&&<label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={passkey} onChange={e=>{setPasskey(e.target.checked);setRecovery(false);setFactor('');setNeedsFactor(false);setTrustDevice(false)}}/>Use password + registered security key (fallback)</label>}
@@ -89,8 +91,8 @@ export default function ManagedAccess({activation=false}:{activation?:boolean}){
         <Button className="w-full" disabled={busy} type="submit">{busy?'Verifying…':activation?(enrollment?'Complete activation':'Verify activation credential'):'Sign in'}</Button>
         {enrollment&&<Button type="button" variant="outline" disabled={busy} onClick={()=>{setEnrollment(null);setPassword('');setConfirmation('');setFactor('')}}>Restart enrollment</Button>}
       </form>}
-      {!activation&&passkeysEnabled&&<Button type="button" variant="outline" className="w-full" disabled={busy} onClick={passwordless}>Sign in with a passkey — no password</Button>}
+      {!activation&&passkeysEnabled&&<Button type="button" variant="outline" className="w-full" disabled={busy} onClick={passwordless}><Fingerprint className="h-5 w-5"/> Sign in with a passkey</Button>}
       <div className="flex flex-wrap gap-3 text-sm"><Link className="text-primary underline" to="/auth">Other sign-in options</Link>{!activation&&<Link className="text-primary underline" to="/activate-account">Activate or recover account</Link>}</div>
     </CardContent></Card>
-  </div>;
+  </AuthShell>;
 }

@@ -12,10 +12,16 @@ import { tokenService, AuthTokens } from "@/services/tokenService";
 import { verifyMfaService } from "@/api/service/verifyMfaService";
 import { apiRequest } from "@/api/https";
 import { resendOtpService } from "@/api/service/resendOtpService";
+import { maskIdentity } from "@/services/sessionLock";
+import { jwtDecode } from "jwt-decode";
+import type {JwtPayload} from "@/types/auth";
 
 interface EmailOTPVerificationProps {
   email: string;
   rememberMe?: boolean;
+  lockedAccountId?: string;
+  maskEmail?: boolean;
+  allowTrust?: boolean;
   onSuccess: (tokens: AuthTokens) => void;
   onBack: () => void;
 }
@@ -23,6 +29,7 @@ interface EmailOTPVerificationProps {
 export function EmailOTPVerification({
   email,
   rememberMe = false,
+  lockedAccountId,maskEmail=false,allowTrust=true,
   onSuccess,
   onBack,
 }: EmailOTPVerificationProps) {
@@ -54,7 +61,7 @@ export function EmailOTPVerification({
     const res = await verifyMfaService({
       email,
       otp: code,
-      trustDevice,
+      trustDevice:allowTrust&&trustDevice,
     });
 
     const tokens: AuthTokens = {
@@ -65,6 +72,7 @@ export function EmailOTPVerification({
     // Confirm the issued Bearer token is accepted by Spring Security
     // before mounting any protected dashboard hooks. Avoid a refresh attempt
     // during the first validation: a newly issued token must already work.
+    if(lockedAccountId&&String(jwtDecode<JwtPayload>(tokens.accessToken).userId)!==lockedAccountId)throw new Error('Please verify the locked account.');
     tokenService.setTokens(tokens,false);
     try {
       const identity = await apiRequest<null, { id: number; email: string; role: string }>({
@@ -140,7 +148,7 @@ export function EmailOTPVerification({
         <p className="text-muted-foreground text-sm mt-2">
           We've sent a 6-digit code to
         </p>
-        <p className="font-medium">{email}</p>
+        <p className="break-words font-medium">{maskEmail?maskIdentity(email):email}</p>
       </div>
 
       <div className="flex justify-center">
@@ -158,10 +166,10 @@ export function EmailOTPVerification({
         </InputOTP>
       </div>
 
-      <label className="flex items-start gap-2 rounded-md border p-3 text-sm">
+      {allowTrust&&<label className="flex items-start gap-2 rounded-md border p-3 text-sm">
         <input type="checkbox" className="mt-1" checked={trustDevice} disabled={isVerifying} onChange={e=>setTrustDevice(e.target.checked)}/>
         <span>Trust this private browser for 30 days<span className="block text-xs text-muted-foreground">A trusted browser can skip repeated email codes. Administrators with the highest privileges still require verification. Changing credentials or removing device trust requires verification again.</span></span>
-      </label>
+      </label>}
       <Button
         onClick={verify}
         className="w-full"
