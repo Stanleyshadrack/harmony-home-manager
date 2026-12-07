@@ -58,7 +58,7 @@ export function CompanySubscriptionPayment({companyName,selection,onClose,onRefr
  },[revision]);
  async function submit(){
   if(!selection||!enabled||blocked||submitting.current||!id.current)return;
-  if(!/^(?:0[17]\\d{8}|(?:\\+?254)[17]\\d{8})$/.test(phone.trim())){setFeedback({kind:'warning',title:'Check M-Pesa number',message:'Enter a valid Kenyan mobile number.'});return;}
+  if(!/^(?:0[17][0-9]{8}|[+]?254[17][0-9]{8})$/.test(phone.trim())){setFeedback({kind:'warning',title:'Check M-Pesa number',message:'Enter a valid Kenyan mobile number.'});return;}
   submitting.current=true;setBusy(true);
   try{
    const invoice=await subscriptionPayments.pay({plan:selection.plan,billingCycle:selection.cycle,phone:phone.trim(),requestId:id.current,expectedAmount:selection.price,expectedProperties:selection.properties,expectedUnits:selection.units});
