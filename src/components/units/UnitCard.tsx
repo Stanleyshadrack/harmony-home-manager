@@ -42,6 +42,7 @@ case 'maintenance':
       two_bedroom: '2 Bedroom',
       three_bedroom: '3 Bedroom',
       penthouse: 'Penthouse',
+      custom: unit.customUnitType || 'Custom',
     };
     return labels[type];
   };

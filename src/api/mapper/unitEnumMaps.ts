@@ -6,12 +6,14 @@ export const UNIT_TYPE_MAP: Record<UnitType,
   | "TWO_BEDROOM"
   | "THREE_BEDROOM"
   | "PENTHOUSE"
+  | "CUSTOM"
 > = {
   studio: "STUDIO",
   one_bedroom: "ONE_BEDROOM",
   two_bedroom: "TWO_BEDROOM",
   three_bedroom: "THREE_BEDROOM",
   penthouse: "PENTHOUSE",
+  custom: "CUSTOM",
 };
 
 export const UNIT_STATUS_MAP: Record<UnitStatus,

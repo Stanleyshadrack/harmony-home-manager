@@ -16,6 +16,7 @@ const unitTypeLabels: Record<Unit['unitType'], string> = {
   two_bedroom: '2 Bedrooms',
   three_bedroom: '3 Bedrooms',
   penthouse: 'Penthouse',
+  custom: 'Custom',
 };
 
 export function AvailableUnitCard({ unit, propertyName, onApply }: AvailableUnitCardProps) {
@@ -55,7 +56,7 @@ export function AvailableUnitCard({ unit, propertyName, onApply }: AvailableUnit
           </span>
         </div>
 
-        <Badge variant="secondary">{unitTypeLabels[unit.unitType]}</Badge>
+        <Badge variant="secondary">{unit.unitType === 'custom' ? unit.customUnitType || 'Custom' : unitTypeLabels[unit.unitType]}</Badge>
 
         <div className="pt-3 border-t flex items-center justify-between">
           <div>

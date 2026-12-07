@@ -228,6 +228,7 @@ export function mapUnitFromApi(api: PropertyUnitApiResponse): Unit {
 
     unitNumber: api.unitNumber,
     unitType: api.unitType.toLowerCase() as Unit["unitType"],
+    customUnitType: api.customUnitType ?? null,
 
 
     bedrooms: api.bedrooms,

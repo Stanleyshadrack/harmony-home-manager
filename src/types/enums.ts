@@ -4,6 +4,7 @@ export const UNIT_TYPES = [
   "two_bedroom",
   "three_bedroom",
   "penthouse",
+  "custom",
 ] as const;
 
 export type UnitType = typeof UNIT_TYPES[number];

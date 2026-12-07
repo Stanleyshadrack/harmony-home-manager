@@ -14,6 +14,7 @@ const UNIT_TYPE_MAP: Record<
   two_bedroom: "TWO_BEDROOM",
   three_bedroom: "THREE_BEDROOM",
   penthouse: "PENTHOUSE",
+  custom: "CUSTOM",
 }
 
 const STATUS_MAP: Record<
@@ -35,6 +36,7 @@ export function mapUnitFormToApi(
     unitNumber: form.unitNumber,
 
     type: UNIT_TYPE_MAP[form.unitType],
+    customUnitType: form.unitType === 'custom' ? form.customUnitType?.trim() : null,
 
     status: form.status ? STATUS_MAP[form.status] : "VACANT",
 

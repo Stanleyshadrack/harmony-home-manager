@@ -23,6 +23,7 @@ export function mapUnitFormToCreateApi(
     propertyId: Number(form.propertyId),
     unitNumber: form.unitNumber,
     type: mappedType,
+    customUnitType: form.unitType === 'custom' ? form.customUnitType?.trim() : null,
     status: STATUS_MAP[form.status],
     bedrooms: form.bedrooms,
     bathrooms: form.bathrooms,

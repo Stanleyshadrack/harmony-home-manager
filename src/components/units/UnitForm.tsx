@@ -43,7 +43,9 @@ const unitSchema = z.object({
     "two_bedroom",
     "three_bedroom",
     "penthouse",
+    "custom",
   ]),
+  customUnitType: z.string().trim().max(100).optional().nullable(),
   bedrooms: z.coerce.number().min(0),
   bathrooms: z.coerce.number().min(1),
   unitFloor: z.preprocess(v => v === '' || v == null || Number.isNaN(v) ? null : Number(v), z.number().int().min(-2147483648).max(2147483647).nullable()),
@@ -51,6 +53,10 @@ const unitSchema = z.object({
   deposit: z.coerce.number().min(0),
   status: z.enum(["vacant", "occupied", "maintenance"]),
   meterId: z.coerce.number().min(1, "Water meter ID is required"),
+}).superRefine((data, ctx) => {
+  if (data.unitType === "custom" && (!data.customUnitType || /[\u0000-\u001f\u007f-\u009f]/.test(data.customUnitType))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["customUnitType"], message: "Enter a valid custom unit type" });
+  }
 });
 
 interface UnitFormProps {
@@ -98,6 +104,7 @@ export function UnitForm({
       propertyId: unit?.propertyId ?? (defaultPropertyId ? String(defaultPropertyId) : ""),
       unitNumber: unit?.unitNumber ?? "",
       unitType: unit?.unitType ?? "one_bedroom",
+      customUnitType: unit?.customUnitType ?? "",
       bedrooms: unit?.bedrooms ?? 1,
       bathrooms: unit?.bathrooms ?? 1,
       unitFloor: unit?.unitFloor ?? null,
@@ -139,6 +146,7 @@ export function UnitForm({
       propertyId: unit?.propertyId ?? (defaultPropertyId ? String(defaultPropertyId) : ""),
       unitNumber: unit?.unitNumber ?? "",
       unitType: unit?.unitType ?? "one_bedroom",
+      customUnitType: unit?.customUnitType ?? "",
       bedrooms: unit?.bedrooms ?? 1,
       bathrooms: unit?.bathrooms ?? 1,
       unitFloor: unit?.unitFloor ?? null,
@@ -171,7 +179,7 @@ export function UnitForm({
 
     setValue("unitType", type, { shouldValidate: true });
 
-    const bedroomMap: Record<UnitFormData["unitType"], number> = {
+    const bedroomMap: Partial<Record<UnitFormData["unitType"], number>> = {
       studio: 0,
       one_bedroom: 1,
       two_bedroom: 2,
@@ -179,7 +187,11 @@ export function UnitForm({
       penthouse: 4,
     };
 
-    setValue("bedrooms", bedroomMap[type], { shouldValidate: true });
+    const bedrooms = bedroomMap[type];
+    if (bedrooms !== undefined) {
+      setValue("bedrooms", bedrooms, { shouldValidate: true });
+      setValue("customUnitType", "", { shouldValidate: true });
+    }
   };
 
   /* =========================
@@ -262,8 +274,16 @@ export function UnitForm({
           <SelectItem value="two_bedroom">2 Bedroom</SelectItem>
           <SelectItem value="three_bedroom">3 Bedroom</SelectItem>
           <SelectItem value="penthouse">Penthouse</SelectItem>
+          <SelectItem value="custom">Other / Custom Type</SelectItem>
         </SelectContent>
       </Select>
+      {unitType === "custom" && (
+        <div className="space-y-2">
+          <Label htmlFor="customUnitType">Custom Unit Type *</Label>
+          <Input id="customUnitType" {...register("customUnitType")} placeholder="e.g. Bedsitter, Shop, Duplex" maxLength={100} required />
+          {errors.customUnitType && <p className="text-sm text-destructive">{errors.customUnitType.message}</p>}
+        </div>
+      )}
     </div>
 
     {/* BEDROOMS */}
