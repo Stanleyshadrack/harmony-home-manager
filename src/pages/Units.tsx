@@ -37,7 +37,7 @@ export default function Units() {
   const propertyIdFromUrl = searchParams.get('property');
   
   const { properties } = useProperties();
-  const { units, isLoading, loadError, addUnit, updateUnit, deleteUnit } = useUnits();
+  const { units, isLoading, loadError, addUnit, updateUnit, deleteUnit, refresh } = useUnits();
   
   const [searchQuery, setSearchQuery] = useState('');
   const [filterProperty, setFilterProperty] = useState<string>(propertyIdFromUrl || 'all');
@@ -67,6 +67,7 @@ export default function Units() {
       await addUnit(data);
       toast.success('Unit added successfully');
     } catch (error) {
+      await refresh();
       throw error;
     }
   };
@@ -78,6 +79,7 @@ export default function Units() {
       toast.success('Unit updated successfully');
       setEditingUnit(null);
     } catch (error) {
+      await refresh();
       throw error;
     }
   };

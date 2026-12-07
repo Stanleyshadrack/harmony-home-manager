@@ -178,7 +178,7 @@ export function UnitForm({
   ========================= */
 
   const handleFormSubmit=async(data:UnitFormData)=>{
-    if(savingRef.current||capacityBlocked||(!unit&&data.unitFloor==null)||metersLoading||meterQuery.isError)return;
+    if(savingRef.current||feedback||capacityBlocked||(!unit&&data.unitFloor==null)||metersLoading||meterQuery.isError)return;
     savingRef.current=true;setSaving(true);
     try{
       if(!unit){
@@ -253,7 +253,7 @@ export function UnitForm({
     <Label>Property *</Label>
 
     <Select
-      disabled={!!unit}
+      disabled={!!unit||saving}
       value={propertyId ? String(propertyId) : ""}
       onValueChange={(value) => {
         setValue("propertyId", value, { shouldValidate: true });
