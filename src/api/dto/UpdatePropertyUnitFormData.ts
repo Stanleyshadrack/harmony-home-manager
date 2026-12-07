@@ -9,6 +9,9 @@ export interface UpdatePropertyUnitFormData {
     | "TWO_BEDROOM"
     | "THREE_BEDROOM"
     | "PENTHOUSE"
+    | "CUSTOM"
+
+  customUnitType?: string | null
 
   bedrooms: number
   bathrooms: number

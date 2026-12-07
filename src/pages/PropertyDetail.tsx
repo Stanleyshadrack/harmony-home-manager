@@ -523,7 +523,7 @@ function UnitCard({ unit, getStatusColor }: any) {
           <CardTitle>{unit.unitNumber}</CardTitle>
 
           <p className="text-sm capitalize text-muted-foreground">
-            {unit.unitType.replace("_", " ")}
+            {unit.unitType === "custom" ? unit.customUnitType || "Custom" : unit.unitType.replace("_", " ")}
           </p>
         </div>
 

@@ -13,6 +13,7 @@ export function mapUnitFormToUpdateApi(
     unitNumber: form.unitNumber,
 
     type: UNIT_TYPE_MAP[form.unitType],
+    customUnitType: form.unitType === 'custom' ? form.customUnitType?.trim() : null,
 
     status: UNIT_STATUS_MAP[form.status],
 

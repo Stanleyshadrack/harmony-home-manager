@@ -30,6 +30,7 @@ export interface Unit {
 
   unitNumber: string;
   unitType: UnitType;
+  customUnitType?: string | null;
 
   bedrooms: number;
   bathrooms: number;
@@ -74,6 +75,7 @@ export interface UnitFormData {
   unitNumber: string;
 
   unitType: UnitType;
+  customUnitType?: string | null;
 
   bedrooms: number;
   bathrooms: number;
