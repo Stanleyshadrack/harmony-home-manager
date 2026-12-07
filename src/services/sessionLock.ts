@@ -42,7 +42,7 @@ export function readLockInfo(): LockInfo | null {
 export function lockSession(reason: LockInfo['reason'] = 'manual', broadcast = true, idleMinutes?: number) {
   if (typeof window === 'undefined') return;
   const path = window.location.pathname + window.location.search;
-  const email = window.localStorage.getItem('apartment:active-email') || '';
+  const email = tokenService.getActiveEmail() || '';
   sessionStorage.setItem(LOCK_KEY, JSON.stringify({
     email, path: path.startsWith('/auth') || path.startsWith('/locked') ? '/dashboard' : path,
     at: Date.now(), reason, idleMinutes,

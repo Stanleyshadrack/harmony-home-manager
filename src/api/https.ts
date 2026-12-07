@@ -322,8 +322,8 @@ async function performTokenRefresh(): Promise<RefreshResult> {
     if (tokenService.getRefreshToken() !== originalRefreshToken)
       return tokenService.getAccessToken() ? "ok" : "invalid";
 
-    tokenService.setTokens({ accessToken: tokens.accessToken, refreshToken: tokens.refreshToken });
-    return "ok";
+    return tokenService.rotateTokens({accessToken:tokens.accessToken,refreshToken:tokens.refreshToken},originalRefreshToken)
+      ? "ok" : tokenService.getAccessToken() ? "ok" : "invalid";
   } catch {
     return "unavailable";
   }

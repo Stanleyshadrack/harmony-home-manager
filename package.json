@@ -10,7 +10,8 @@
     "start": "next start --hostname 0.0.0.0",
     "lint": "next lint",
     "check:dialogs": "node scripts/check-no-native-dialogs.mjs",
-    "prebuild": "npm run check:dialogs"
+    "test:remember-me": "node --test scripts/test-remember-me.mjs",
+    "prebuild": "npm run check:dialogs && npm run test:remember-me"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

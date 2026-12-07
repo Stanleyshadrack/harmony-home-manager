@@ -15,12 +15,14 @@ import { resendOtpService } from "@/api/service/resendOtpService";
 
 interface EmailOTPVerificationProps {
   email: string;
+  rememberMe?: boolean;
   onSuccess: (tokens: AuthTokens) => void;
   onBack: () => void;
 }
 
 export function EmailOTPVerification({
   email,
+  rememberMe = false,
   onSuccess,
   onBack,
 }: EmailOTPVerificationProps) {
@@ -61,7 +63,7 @@ export function EmailOTPVerification({
     // Confirm the issued Bearer token is accepted by Spring Security
     // before mounting any protected dashboard hooks. Avoid a refresh attempt
     // during the first validation: a newly issued token must already work.
-    tokenService.setTokens(tokens);
+    tokenService.setTokens(tokens,false);
     try {
       const identity = await apiRequest<null, { id: number; email: string; role: string }>({
         path: "/api/auth/me", method: "GET", retry: false,
@@ -77,6 +79,8 @@ export function EmailOTPVerification({
       );
     }
 
+    // Persist only after the server has accepted the fully authenticated identity.
+    if(rememberMe)tokenService.setTokens(tokens,true);
     toast.success("Verification successful", {
       description: "You are now logged in.",
     });

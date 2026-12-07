@@ -37,7 +37,7 @@ type LoginFormData = z.infer<typeof loginSchema>;
 interface LoginFormProps {
   onSwitchToRegister: () => void;
   onForgotPassword: () => void;
- onRequireOTP?: (email: string, redirect: string | null) => void;
+ onRequireOTP?: (email: string, redirect: string | null, rememberMe: boolean) => void;
   onAwaitingApproval?: (email: string, role: string) => void;
   onForcePasswordChange?: (email: string) => void;
 }
@@ -118,7 +118,7 @@ if (res.mfaRequired) {
     description: "A verification code has been sent to your email.",
   });
 
-  onRequireOTP?.(data.email, null);
+  onRequireOTP?.(data.email, null, data.rememberMe === true);
   return; // DO NOT continue
 }
 
@@ -126,7 +126,7 @@ if (res.mfaRequired) {
 tokenService.setTokens({
   accessToken: res.accessToken,
   refreshToken: res.refreshToken,
-});
+}, data.rememberMe === true);
 completeLogin(res.accessToken);
 resetAttempts(data.email);
 
@@ -265,12 +265,13 @@ navigate(restoredPath, { replace: true });
       </div>
 
       <div className="flex items-center space-x-2">
-        <Checkbox id="remember" {...register('rememberMe')} />
+        <Checkbox id="remember" checked={watch('rememberMe') === true} disabled={isSubmitting || isLoading} onCheckedChange={checked => setValue('rememberMe', checked === true, {shouldDirty:true})} />
         <Label htmlFor="remember" className="text-sm font-normal cursor-pointer">
           {t('auth.rememberMe')}
         </Label>
       </div>
 
+      <p className="text-xs text-muted-foreground">Keep me signed in on this browser after closing it. Use only on a private device. Screen lock and session expiry still apply.</p>
       <div className="flex gap-2">
         <Button type="submit" className="flex-1" disabled={isSubmitting || isLoading || lockoutInfo.locked}>
           {isSubmitting || isLoading ? (
@@ -288,7 +289,7 @@ navigate(restoredPath, { replace: true });
 
       </div>
 
-      <GoogleSignIn onRequireOTP={email => onRequireOTP?.(email, null)} />
+      <GoogleSignIn onRequireOTP={email => onRequireOTP?.(email, null, watch('rememberMe') === true)} />
 
       <p className="text-center text-sm text-muted-foreground">
         {t('auth.noAccount')}{' '}
