@@ -1,3 +1,6 @@
+import {useSubscriptionCapacity,capacityUsage,isSubscriptionLimit} from '@/hooks/useSubscriptionCapacity';
+import {CapacityIndicator,CapacityUpgradeDialog} from '@/components/billing/SubscriptionCapacity';
+import {OperationFeedbackDialog,type OperationFeedback} from '@/components/ui/OperationFeedbackDialog';
 import { useTranslation } from 'react-i18next';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -85,6 +88,9 @@ export function PropertyForm({ open, onOpenChange, property }: PropertyFormProps
   const [selectedCompany, setSelectedCompany] = useState<CompanyOption | null>(null);
   const [landlordCompany, setLandlordCompany] = useState<CompanyOption | null>(null);
   const [landlordCompanyLoading, setLandlordCompanyLoading] = useState(false);
+  const capacity=useSubscriptionCapacity(selectedCompany?.id);
+  const [upgradeOpen,setUpgradeOpen]=useState(false);
+  const [feedback,setFeedback]=useState<OperationFeedback|null>(null);
 
   // Company options are searched on the server rather than loading every
   // company into the browser. This remains usable with large company lists.
@@ -208,6 +214,7 @@ const handleFormSubmit = async (data: PropertyFormData) => {
 
   try {
     setSubmitting(true);
+    if(!property){const cap=await capacity.refetch();if(cap.isError||!cap.data){setFeedback({kind:'error',title:'Unable to verify subscription',message:'Refresh company capacity and try again.'});return;}if(capacityUsage(cap.data,'properties').blocked){setUpgradeOpen(true);return;}}
 
     if (property) {
       // Editing does not change the company or create an additional property.
@@ -221,7 +228,7 @@ const handleFormSubmit = async (data: PropertyFormData) => {
       await PropertyApi.create(payload);
     }
 
-    await Promise.all([queryClient.invalidateQueries({ queryKey: ['properties'] }), queryClient.invalidateQueries({ queryKey: ['propertyStats'] })]);
+    await Promise.all([queryClient.invalidateQueries({ queryKey: ['properties'] }), queryClient.invalidateQueries({ queryKey: ['propertyStats'] }),queryClient.invalidateQueries({queryKey:['subscription-capacity']})]);
 
     toast({
       title: t('common.success'),
@@ -235,6 +242,7 @@ const handleFormSubmit = async (data: PropertyFormData) => {
     setSelectedCompany(null);
     onOpenChange(false);
   } catch (err: unknown) {
+    if(!property&&isSubscriptionLimit(err)){await capacity.refetch();setUpgradeOpen(true);return;}
     const message = err instanceof Error
       ? err.message
       : t('common.unexpectedError', 'Something went wrong. Please try again.');
@@ -258,7 +266,7 @@ const handleFormSubmit = async (data: PropertyFormData) => {
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <><Dialog open={open} onOpenChange={v=>{if(!submitting&&!upgradeOpen&&!feedback)onOpenChange(v);}}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
@@ -271,6 +279,7 @@ const handleFormSubmit = async (data: PropertyFormData) => {
           </DialogDescription>
         </DialogHeader>
 
+        {!property&&capacity.data&&<CapacityIndicator subscription={capacity.data} kind="properties" onUpgrade={()=>setUpgradeOpen(true)}/>}
         <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-2">
             {isSuperAdmin && !property && (
@@ -536,6 +545,6 @@ const handleFormSubmit = async (data: PropertyFormData) => {
           </DialogFooter>
         </form>
       </DialogContent>
-    </Dialog>
+    </Dialog><CapacityUpgradeDialog open={upgradeOpen} onClose={()=>setUpgradeOpen(false)} subscription={capacity.data??null} kind="properties" admin={isSuperAdmin}/><OperationFeedbackDialog feedback={feedback} onClose={()=>setFeedback(null)}/></>
   );
 }

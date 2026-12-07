@@ -1,3 +1,5 @@
+import {useSubscriptionCapacity,capacityUsage} from '@/hooks/useSubscriptionCapacity';
+import {CapacityIndicator,CapacityUpgradeDialog} from '@/components/billing/SubscriptionCapacity';
 import { ViewModeToggle, useViewMode } from '@/components/ui/view-mode-toggle';
 import { useEffect, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
@@ -44,6 +46,15 @@ export default function Properties() {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<string>('all');
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const capacity=useSubscriptionCapacity();
+  const [upgradeOpen,setUpgradeOpen]=useState(false);
+  const [checkingCapacity,setCheckingCapacity]=useState(false);
+  const requestAdd=async()=>{
+    if(checkingCapacity)return;
+    if(capacity.landlord){setCheckingCapacity(true);try{const result=await capacity.refetch();if(result.isError||!result.data){toast.error('Unable to verify company subscription. Please try again.');return;}if(capacityUsage(result.data,'properties').blocked){setUpgradeOpen(true);return;}}finally{setCheckingCapacity(false);}}
+    
+    setIsFormOpen(true);
+  };
   const [editingProperty, setEditingProperty] = useState<Property | null>(null);
   const [deletingProperty, setDeletingProperty] = useState<Property | null>(null);
   const { getLandlordById } = useLandlords();
@@ -130,6 +141,9 @@ const filteredProperties = properties.filter((property) => {
       ]}
     >
       {loadError && <div role="alert" className="rounded-lg border border-destructive/50 p-3 mb-4 text-sm text-destructive">Property data could not be refreshed: {loadError}</div>}
+      {capacity.landlord&&capacity.data&&<CapacityIndicator subscription={capacity.data} kind="properties" onUpgrade={()=>setUpgradeOpen(true)}/>}
+      {capacity.landlord&&capacity.isError&&<div className="mb-4 text-sm text-destructive">Company capacity could not be loaded. <Button variant="outline" size="sm" onClick={()=>void capacity.refetch()}>Retry</Button></div>}
+      <CapacityUpgradeDialog open={upgradeOpen} onClose={()=>setUpgradeOpen(false)} subscription={capacity.data??null} kind="properties"/>
       {/* Actions Bar */}
       <div className="flex flex-col sm:flex-row gap-4 mb-6">
         <div className="relative flex-1">
@@ -153,7 +167,7 @@ const filteredProperties = properties.filter((property) => {
             <SelectItem value="mixed">Mixed Use</SelectItem>
           </SelectContent>
         </Select>
-        <Button onClick={() => setIsFormOpen(true)} className="gap-2">
+        <Button onClick={()=>void requestAdd()} disabled={checkingCapacity} className="gap-2">
           <Plus className="h-4 w-4" />
           {t('properties.addProperty')}
         </Button>
@@ -217,7 +231,7 @@ const filteredProperties = properties.filter((property) => {
               : 'Get started by adding your first property'}
           </p>
           {!searchQuery && filterType === 'all' && (
-            <Button onClick={() => setIsFormOpen(true)} className="gap-2">
+            <Button onClick={()=>void requestAdd()} disabled={checkingCapacity} className="gap-2">
               <Plus className="h-4 w-4" />
               {t('properties.addProperty')}
             </Button>

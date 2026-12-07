@@ -1,3 +1,5 @@
+import {useSubscriptionCapacity,capacityUsage} from '@/hooks/useSubscriptionCapacity';
+import {CapacityIndicator,CapacityUpgradeDialog} from '@/components/billing/SubscriptionCapacity';
 import { ViewModeToggle, useViewMode } from '@/components/ui/view-mode-toggle';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -43,6 +45,15 @@ export default function Units() {
   const [filterProperty, setFilterProperty] = useState<string>(propertyIdFromUrl || 'all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const capacity=useSubscriptionCapacity();
+  const [upgradeOpen,setUpgradeOpen]=useState(false);
+  const [checkingCapacity,setCheckingCapacity]=useState(false);
+  const requestAdd=async()=>{
+    if(checkingCapacity)return;
+    if(capacity.landlord){setCheckingCapacity(true);try{const result=await capacity.refetch();if(result.isError||!result.data){toast.error('Unable to verify company subscription. Please try again.');return;}if(capacityUsage(result.data,'units').blocked){setUpgradeOpen(true);return;}}finally{setCheckingCapacity(false);}}
+    if(!canAddUnit){toast.error('No available property capacity. Configure or increase the property capacity first.');return;}
+    setIsFormOpen(true);
+  };
   const [editingUnit, setEditingUnit] = useState<Unit | null>(null);
   const [deletingUnit, setDeletingUnit] = useState<Unit | null>(null);
 
@@ -122,6 +133,9 @@ export default function Units() {
       ]}
     >
       {loadError && <div role="alert" className="rounded-lg border border-destructive/50 p-3 mb-4 text-sm text-destructive">Units could not be loaded: {loadError}</div>}
+      {capacity.landlord&&capacity.data&&<CapacityIndicator subscription={capacity.data} kind="units" onUpgrade={()=>setUpgradeOpen(true)}/>}
+      {capacity.landlord&&capacity.isError&&<div className="mb-4 text-sm text-destructive">Company capacity could not be loaded. <Button variant="outline" size="sm" onClick={()=>void capacity.refetch()}>Retry</Button></div>}
+      <CapacityUpgradeDialog open={upgradeOpen} onClose={()=>setUpgradeOpen(false)} subscription={capacity.data??null} kind="units"/>
       {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
         <div className="p-4 bg-card border rounded-lg">
@@ -177,7 +191,7 @@ export default function Units() {
             <SelectItem value="maintenance">{t('units.maintenance')}</SelectItem>
           </SelectContent>
         </Select>
-        <Button onClick={() => setIsFormOpen(true)} disabled={!canAddUnit} title={!canAddUnit ? "No available capacity. Configure or increase property capacity." : undefined} className="gap-2">
+        <Button onClick={()=>void requestAdd()} disabled={checkingCapacity} className="gap-2">
           <Plus className="h-4 w-4" />
           {t('units.addUnit')}
         </Button>
@@ -221,7 +235,7 @@ export default function Units() {
               : 'Get started by adding your first unit'}
           </p>
           {!searchQuery && filterProperty === 'all' && filterStatus === 'all' && (
-            <Button onClick={() => setIsFormOpen(true)} disabled={!canAddUnit} title={!canAddUnit ? "No available capacity. Configure or increase property capacity." : undefined} className="gap-2">
+            <Button onClick={()=>void requestAdd()} disabled={checkingCapacity} className="gap-2">
               <Plus className="h-4 w-4" />
               {t('units.addUnit')}
             </Button>
