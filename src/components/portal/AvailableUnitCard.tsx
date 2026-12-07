@@ -1,3 +1,4 @@
+import {formatUnitFloor} from '@/utils/formatUnitFloor';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -52,7 +53,7 @@ export function AvailableUnitCard({ unit, propertyName, onApply }: AvailableUnit
           </span>
           <span className="flex items-center gap-1">
             <Square className="h-4 w-4" />
-            {unit.unitFloor == null ? 'Floor not set' : unit.unitFloor === 0 ? 'Ground floor' : `Floor ${unit.unitFloor}`}
+            {formatUnitFloor(unit.unitFloor)}
           </span>
         </div>
 

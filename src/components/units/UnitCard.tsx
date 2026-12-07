@@ -1,3 +1,4 @@
+import {formatUnitFloor} from '@/utils/formatUnitFloor';
 import { useTranslation } from 'react-i18next';
 import { Unit } from '@/types/property';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -117,7 +118,7 @@ case 'maintenance':
             </div>
             <div className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-muted-foreground">
               <Square className="h-4 w-4 shrink-0" />
-              <span>{unit.unitFloor == null ? 'Floor not set' : unit.unitFloor === 0 ? 'Ground floor' : `Floor ${unit.unitFloor}`}</span>
+              <span>{formatUnitFloor(unit.unitFloor)}</span>
             </div>
           </div>
 

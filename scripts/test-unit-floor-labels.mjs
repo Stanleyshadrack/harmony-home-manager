@@ -1,0 +1,10 @@
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import ts from 'typescript';
+const source=await readFile(new URL('../src/utils/formatUnitFloor.ts',import.meta.url),'utf8');
+const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {formatUnitFloor}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+test('standard floor labels',()=>{for(const [n,label] of [[0,'Ground Floor'],[1,'First Floor'],[2,'Second Floor'],[3,'Third Floor'],[4,'Fourth Floor'],[11,'Eleventh Floor'],[12,'Twelfth Floor'],[20,'Twentieth Floor'],[21,'Twenty-first Floor'],[100,'100th Floor'],[101,'101st Floor'],[112,'112th Floor']])assert.equal(formatUnitFloor(n),label);});
+test('basements, missing and invalid values',()=>{assert.equal(formatUnitFloor(-1),'First Basement');assert.equal(formatUnitFloor(-2),'Second Basement');for(const x of [null,undefined,'',' ',NaN,1.5,'invalid'])assert.equal(formatUnitFloor(x),'Floor not set');assert.equal(formatUnitFloor('0'),'Ground Floor');});
+test('all unit display surfaces share the formatter',async()=>{for(const p of ['src/pages/Units.tsx','src/components/units/UnitCard.tsx','src/components/portal/AvailableUnitCard.tsx','src/components/units/UnitForm.tsx']){const c=await readFile(new URL('../'+p,import.meta.url),'utf8');assert.ok(c.includes('formatUnitFloor('),p);}});

@@ -1,3 +1,4 @@
+import {formatUnitFloor} from '@/utils/formatUnitFloor';
 import {useSubscriptionCapacity,capacityUsage,isSubscriptionLimit} from '@/hooks/useSubscriptionCapacity';
 import {CapacityIndicator,CapacityUpgradeDialog} from '@/components/billing/SubscriptionCapacity';
 import { useTranslation } from "react-i18next";
@@ -343,8 +344,9 @@ export function UnitForm({
     {/* UNIT FLOOR */}
     <div className="space-y-2">
       <Label>Unit Floor {!unit && "*"}</Label>
-      <Input type="number" step={1} required={!unit} placeholder="0 = ground floor" {...register("unitFloor")} />
-      <p className="text-xs text-muted-foreground">0 = ground floor; negative numbers = basement.</p>
+      <Input type="number" step={1} required={!unit} placeholder="0 = Ground Floor" {...register("unitFloor")} />
+      <p className="text-xs text-muted-foreground">0 = Ground Floor, 1 = First Floor, 2 = Second Floor, -1 = First Basement.</p>
+      <p className="text-sm font-medium" aria-live="polite">{formatUnitFloor(watch("unitFloor"))}</p>
       {errors.unitFloor && <p className="text-sm text-destructive">{errors.unitFloor.message}</p>}
     </div>
 

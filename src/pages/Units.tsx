@@ -1,3 +1,4 @@
+import {formatUnitFloor} from '@/utils/formatUnitFloor';
 import {useSubscriptionCapacity,capacityUsage} from '@/hooks/useSubscriptionCapacity';
 import {CapacityIndicator,CapacityUpgradeDialog} from '@/components/billing/SubscriptionCapacity';
 import { ViewModeToggle, useViewMode } from '@/components/ui/view-mode-toggle';
@@ -206,7 +207,7 @@ export default function Units() {
               {key:'number',header:'Unit',render:unit=><span className="font-medium">{unit.unitNumber}</span>},
               {key:'property',header:'Property',render:unit=>getPropertyName(unit.propertyId)},
               {key:'type',header:'Type',render:unit=>unit.unitType === 'custom' ? unit.customUnitType || 'Custom' : unit.unitType.replaceAll('_',' ')},
-              {key:'floor',header:'Floor',render:unit=>unit.unitFloor == null ? '—' : unit.unitFloor === 0 ? 'Ground' : String(unit.unitFloor)},
+              {key:'floor',header:'Floor',render:unit=>formatUnitFloor(unit.unitFloor)},
               {key:'rent',header:'Monthly Rent',render:unit=>`KES ${(Number(unit.monthlyRent)||0).toLocaleString('en-KE')}`},
               {key:'deposit',header:'Deposit',render:unit=>`KES ${(Number(unit.deposit)||0).toLocaleString('en-KE')}`},
               {key:'status',header:'Status',render:unit=><span className="capitalize">{unit.status.replaceAll('_',' ')}</span>},
