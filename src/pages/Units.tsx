@@ -67,7 +67,6 @@ export default function Units() {
       await addUnit(data);
       toast.success('Unit added successfully');
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to add unit');
       throw error;
     }
   };
@@ -79,7 +78,6 @@ export default function Units() {
       toast.success('Unit updated successfully');
       setEditingUnit(null);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to update unit');
       throw error;
     }
   };
