@@ -20,6 +20,7 @@ export const subscriptionAdmin={
  features:()=>get<Features[]>('/features'),
  saveFeatures:(plan:SubscriptionPlan,body:Omit<Features,'plan'>&{reason:string})=>write<Features[],typeof body>('/features/'+plan,body),
  reconciliation:()=>get<Reconciliation[]>('/reconciliation'),notes:(id:number)=>get<ReviewNote[]>('/reconciliation/'+id+'/notes'),
+ verify:(id:number,reason:string)=>write<{outcome:string;verified:boolean},{reason:string}>('/reconciliation/'+id+'/verify',{reason},'POST'),
  note:(id:number,body:{evidenceReference:string;note:string})=>write<unknown,typeof body>('/reconciliation/'+id+'/notes',body,'POST'),
  promotions:()=>get<Promotion[]>('/promotions'),
  promotion:(body:Promotion&{reason:string})=>write<Promotion[],typeof body>('/promotions',body),
