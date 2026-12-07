@@ -1,0 +1,10 @@
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import ts from 'typescript';
+const source=await readFile(new URL('../src/utils/adminCapacity.ts',import.meta.url),'utf8');
+const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {capacityState}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const c={maxProperties:1,maxUnits:10,currentProperties:0,currentUnits:0};
+test('distinguish 80, 90, 100 and over-capacity',()=>{assert.equal(capacityState({...c,currentUnits:8}),'80% or more');assert.equal(capacityState({...c,currentUnits:9}),'90% or more');assert.equal(capacityState({...c,currentUnits:10}),'Limit reached');assert.equal(capacityState({...c,currentProperties:2}),'Over capacity');});
+test('missing entitlement is never presented as free capacity',()=>{assert.equal(capacityState({...c,maxUnits:null}),'Unassigned');});

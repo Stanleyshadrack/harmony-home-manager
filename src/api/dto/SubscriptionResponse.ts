@@ -9,6 +9,7 @@ export interface SubscriptionResponse {
   companyName: string;
   landlordId?: number;
   trial?: boolean;
+  complimentary?: boolean;
   inGrace?: boolean;
   graceEndDate?: string;
   overCapacity?: boolean;

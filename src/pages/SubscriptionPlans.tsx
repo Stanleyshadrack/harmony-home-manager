@@ -1,3 +1,4 @@
+import {Navigate} from 'react-router-dom';
 import {useQueryClient} from '@tanstack/react-query';
 import {subscriptionPayments} from '@/api/service/subscriptionPayments';
 import {useEffect,useState} from 'react';
@@ -25,7 +26,7 @@ function Usage({label,used,limit}:{label:string;used:number;limit:number}){
  <div className="h-2 rounded-full bg-muted overflow-hidden" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)}><div className={used>=limit?'h-full bg-amber-500':'h-full bg-primary'} style={{width:percent+'%'}}/></div>
  <p className="text-xs text-muted-foreground">{remaining(used,limit)} remaining{used>limit?' · Existing records retained; above plan capacity':''}</p></div>;
 }
-function statusLabel(s:SubscriptionResponse){return s.status==='ACTIVE'&&s.inGrace?'Grace period':s.status==='ACTIVE'&&s.trial?'Free trial':s.status.charAt(0)+s.status.slice(1).toLowerCase();}
+function statusLabel(s:SubscriptionResponse){return s.status==='ACTIVE'&&s.inGrace?'Grace period':s.status==='ACTIVE'&&s.trial?'Free trial':s.status==='ACTIVE'&&s.complimentary?'Complimentary':s.status.charAt(0)+s.status.slice(1).toLowerCase();}
 export default function SubscriptionPlans(){
  const {user}=useAuth();
  const queryClient=useQueryClient();
@@ -68,6 +69,7 @@ export default function SubscriptionPlans(){
   try{await subscriptionCatalogue.setQuote(quoteCompany.companyId,{maxProperties:Number(qProperties),maxUnits:Number(qUnits),monthlyPrice:Number(qPrice)});setQuoteCompany(null);setFeedback({kind:'success',title:'Enterprise quotation saved',message:'The company can view the agreed quotation. Its active plan and entitlements have not changed.',guidance:'Activation requires a verified subscription payment.'});}
   catch{fail('Unable to save Enterprise quotation');}finally{setBusy(false);}
  }
+ if(admin)return <Navigate to="/admin-portal?tab=subscriptions" replace/>;
  return <DashboardLayout title={admin?'Company Subscriptions':'Subscription Plans'} breadcrumbs={[{label:'Dashboard',href:'/dashboard'},{label:'Subscriptions'}]}>
   {!admin&&!landlord?<p>Subscription management is available to landlords and administrators.</p>:<div className="space-y-6">
    <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-semibold">{admin?'Subscription administration':'Manage your subscription'}</h2><p className="text-sm text-muted-foreground">One plan per company. Limits apply across all its properties.</p></div><Button size="sm" variant="outline" disabled={loading||busy} onClick={()=>setRevision(n=>n+1)}><RefreshCw className="mr-2 h-4 w-4"/>Refresh</Button></div>
@@ -90,7 +92,7 @@ export default function SubscriptionPlans(){
    <div className="grid gap-4 lg:grid-cols-3">{plans.map(p=>{
     const isEnterprise=p.id==='ENTERPRISE',amount=priceForCycle(isEnterprise&&quote?quote:p,cycle),monthly=isEnterprise&&quote?quote.monthlyPrice:p.monthlyPrice;
     const cap=isEnterprise&&quote?quote:p;
-    const canPay=landlord&&!paymentBlocked&&!!subscription&&subscription.status!=='SUSPENDED'&&(subscription.trial||subscription.plan===p.id||subscription.status==='EXPIRED'||subscription.inGrace||(cycle===subscription.billingCycle&&['BASIC','PREMIUM','ENTERPRISE'].indexOf(p.id)>['BASIC','PREMIUM','ENTERPRISE'].indexOf(subscription.plan)))&&amount!=null&&Number.isSafeInteger(amount)&&amount>0&&cap.maxProperties!=null&&cap.maxUnits!=null&&(subscription.currentProperties??0)<=cap.maxProperties&&(subscription.currentUnits??0)<=cap.maxUnits;
+    const canPay=landlord&&!paymentBlocked&&!!subscription&&subscription.status!=='SUSPENDED'&&(subscription.trial||subscription.complimentary||subscription.plan===p.id||subscription.status==='EXPIRED'||subscription.inGrace||(cycle===subscription.billingCycle&&['BASIC','PREMIUM','ENTERPRISE'].indexOf(p.id)>['BASIC','PREMIUM','ENTERPRISE'].indexOf(subscription.plan)))&&amount!=null&&Number.isSafeInteger(amount)&&amount>0&&cap.maxProperties!=null&&cap.maxUnits!=null&&(subscription.currentProperties??0)<=cap.maxProperties&&(subscription.currentUnits??0)<=cap.maxUnits;
     const select=async()=>{if(!canPay||busy)return;setBusy(true);try{const q=await subscriptionPayments.quote(p.id,cycle);setCheckout({plan:q.plan,cycle:q.billingCycle,price:q.amountDue,properties:q.maxProperties,units:q.maxUnits,prorated:q.prorated,unusedCredit:q.unusedCredit,targetRemaining:q.targetRemaining,paidThrough:q.paidThrough,sourceInvoiceId:q.sourceInvoiceId,quotedOn:q.quotedOn});}catch{setFeedback({kind:'warning',title:'Upgrade quotation unavailable',message:'Your current plan or paid term requires review before an upgrade can be quoted.',guidance:'For a mid-term upgrade keep the existing billing cycle. Contact your administrator if a verified paid term is unavailable.'});}finally{setBusy(false);}};
     return <Card key={p.id} className={subscription?.plan===p.id?'border-primary':''}><CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><CardTitle>{p.name}</CardTitle>{subscription?.plan===p.id&&<Badge>Current plan</Badge>}</div><CardDescription>{p.id==='BASIC'?'For individual landlords':p.id==='PREMIUM'?'For growing portfolios':'Tailored to larger portfolios'}</CardDescription></CardHeader><CardContent className="space-y-4">
      <div><div className="text-2xl font-semibold">{amount==null?'Custom pricing':kes(amount)}</div><p className="text-sm text-muted-foreground">{amount==null?'Contact your administrator':cycle==='ANNUAL'?'Per year':'Per month'}</p>{cycle==='ANNUAL'&&amount!=null&&monthly!=null&&<p className="text-xs text-success">Save {kes(Math.round((monthly*12-amount)*100)/100)} yearly</p>}</div>

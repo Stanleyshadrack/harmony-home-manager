@@ -1,3 +1,8 @@
+import {useAdminPortfolio,CapacityStatus,CompanySubscriptionAdminDialog,companyActions,type CompanyAdminView} from '@/components/admin/SubscriptionAdministration';
+import {capacityState} from '@/utils/adminCapacity';
+import type {PortfolioCompany} from '@/api/service/subscriptionAdministration';
+import {DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
+import {MoreHorizontal} from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Building2, Plus, RefreshCw, Search, Users, CreditCard, Clock3, ArrowRight } from 'lucide-react';
 import { apiRequest } from '@/api/https';
@@ -27,6 +32,11 @@ const COMPANY_API = '/api/companies';
 
 export function CompanyManagement() {
   const { toast } = useToast();
+  const portfolio=useAdminPortfolio();
+  const [selected,setSelected]=useState<PortfolioCompany|null>(null),[adminView,setAdminView]=useState<CompanyAdminView>('details');
+  const openAdmin=(company:PortfolioCompany,view:CompanyAdminView)=>{setSelected(company);setAdminView(view);};
+  const byId=new Map((portfolio.data??[]).map(c=>[c.companyId,c]));
+  const actions=(id:number)=>{const p=byId.get(id);return p?<DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={'Company '+id+' actions'}><MoreHorizontal className="h-4 w-4"/></Button></DropdownMenuTrigger><DropdownMenuContent align="end">{companyActions(openAdmin,p).map(a=><DropdownMenuItem key={a.label} onSelect={a.onSelect}>{a.label}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>:null;};
   const [companies, setCompanies] = useState<Company[]>([]);
   const [search, setSearch] = useState('');
   const [view, setView] = useViewMode('admin-companies', 'list');
@@ -61,7 +71,7 @@ export function CompanyManagement() {
       setCompanyName('');
       setDialogOpen(false);
       toast({title:'Company created',description:`${created.name} has been created with a 30-day Basic trial.`});
-      void load();
+      void load();void portfolio.refetch();
     } catch(e) {
       toast({title:'Company creation failed',
         description:e instanceof Error ? e.message : 'Could not create company',
@@ -72,7 +82,7 @@ export function CompanyManagement() {
   const visible = companies.filter(company => company.name.toLowerCase().includes(search.trim().toLowerCase()));
 
 
-  const activeCount = companies.filter(company => company.subscriptionStatus === 'ACTIVE').length;
+  const activeCount = portfolio.data?.filter(c=>['ACTIVE','TRIAL','GRACE','COMPLIMENTARY'].includes(c.lifecycle)).length??0;
   const totalProperties = companies.reduce((sum, company) => sum + (company.numberOfProperties ?? 0), 0);
   const expiringSoon = companies.filter(company => {
     if (company.subscriptionStatus !== 'ACTIVE' || !company.subscriptionEndDate) return false;
@@ -82,7 +92,7 @@ export function CompanyManagement() {
 
   const statusBadge = (company: Company) => (
     <Badge variant={company.subscriptionStatus === 'ACTIVE' ? 'secondary' : 'destructive'} className="shrink-0">
-      {company.subscriptionStatus ?? 'UNASSIGNED'}
+      {byId.get(company.id)?.lifecycle??company.subscriptionStatus??'UNASSIGNED'}
     </Badge>
   );
 
@@ -106,8 +116,8 @@ export function CompanyManagement() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
           { label: 'Total companies', value: companies.length, icon: Building2 },
-          { label: 'Active subscriptions', value: activeCount, icon: CreditCard },
-          { label: 'Expiring within 30 days', value: expiringSoon, icon: Clock3 },
+          { label: 'Active subscriptions', value: portfolio.data?activeCount:'—', icon: CreditCard },
+          { label: 'Over capacity', value: portfolio.data?portfolio.data.filter(c=>capacityState(c)==='Over capacity').length:'—', icon: Clock3 },
           { label: 'Total properties', value: totalProperties, icon: Users },
         ].map(metric => (
           <Card key={metric.label} className="min-w-0">
@@ -135,7 +145,7 @@ export function CompanyManagement() {
         <div className="flex items-center justify-between gap-2 sm:justify-end">
           <span className="whitespace-nowrap text-xs text-muted-foreground">{visible.length} shown</span>
           <ViewModeToggle value={view} onChange={setView} />
-          <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
+          <Button variant="outline" size="sm" onClick={() => {void load();void portfolio.refetch();}} disabled={loading||portfolio.isFetching}>
             <RefreshCw className={loading ? 'mr-2 h-4 w-4 animate-spin' : 'mr-2 h-4 w-4'} />
             Refresh
           </Button>
@@ -144,6 +154,7 @@ export function CompanyManagement() {
 
       )}
       {loading && <p role="status" className="text-sm text-muted-foreground">Loading companies…</p>}
+      {portfolio.isError&&<p role="alert" className="text-sm text-destructive">Subscription utilization could not be loaded. Refresh to retry.</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
       {!loading && !error && visible.length === 0 && (
@@ -197,13 +208,15 @@ export function CompanyManagement() {
                       <CardDescription>Company #{company.id}</CardDescription>
                     </div>
                   </div>
-                  {statusBadge(company)}
+                  {statusBadge(company)}{actions(company.id)}
                 </div>
               </CardHeader>
               <CardContent className="grid grid-cols-2 gap-2 pt-0">
                 {[
                   { label: 'Landlords', value: company.numberOfLandlords ?? 0 },
-                  { label: 'Properties', value: company.numberOfProperties ?? 0 },
+                  { label: 'Properties', value: byId.get(company.id)?byId.get(company.id)!.currentProperties+' / '+(byId.get(company.id)!.maxProperties??'—'):company.numberOfProperties??0 },
+                  { label:'Units',value:byId.get(company.id)?byId.get(company.id)!.currentUnits+' / '+(byId.get(company.id)!.maxUnits??'—'):'—'},
+                  { label:'Capacity',value:byId.get(company.id)?capacityState(byId.get(company.id)!):'—'},
                   { label: 'Subscription', value: company.subscriptionPlan ?? '—' },
                   { label: 'Expires', value: company.subscriptionEndDate?.slice(0, 10) ?? '—' },
                 ].map(item => (
@@ -229,8 +242,8 @@ export function CompanyManagement() {
                   <th scope="col" className="px-4 py-3 font-medium">Status</th>
                   <th scope="col" className="px-4 py-3 text-center font-medium">Landlords</th>
                   <th scope="col" className="px-4 py-3 text-center font-medium">Properties</th>
-                  <th scope="col" className="px-4 py-3 font-medium">Plan</th>
-                  <th scope="col" className="px-4 py-3 font-medium">Expiry date</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Units</th><th scope="col" className="px-4 py-3 font-medium">Capacity</th><th scope="col" className="px-4 py-3 font-medium">Plan</th><th scope="col" className="px-4 py-3 font-medium">Billing cycle</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Expiry date</th><th scope="col" className="px-4 py-3 font-medium">Last payment</th><th scope="col" className="px-4 py-3 font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -247,9 +260,9 @@ export function CompanyManagement() {
                     </td>
                     <td className="px-4 py-3">{statusBadge(company)}</td>
                     <td className="px-4 py-3 text-center tabular-nums">{company.numberOfLandlords ?? 0}</td>
-                    <td className="px-4 py-3 text-center tabular-nums">{company.numberOfProperties ?? 0}</td>
-                    <td className="px-4 py-3 font-medium">{company.subscriptionPlan ?? '—'}</td>
-                    <td className="px-4 py-3 tabular-nums">{company.subscriptionEndDate?.slice(0, 10) ?? '—'}</td>
+                    <td className="px-4 py-3 text-center tabular-nums">{byId.get(company.id)?byId.get(company.id)!.currentProperties+' / '+(byId.get(company.id)!.maxProperties??'—'):company.numberOfProperties??0}</td><td className="px-4 py-3 tabular-nums">{byId.get(company.id)?byId.get(company.id)!.currentUnits+' / '+(byId.get(company.id)!.maxUnits??'—'):'—'}</td><td className="px-4 py-3">{byId.get(company.id)&&<CapacityStatus company={byId.get(company.id)!}/>}</td>
+                    <td className="px-4 py-3 font-medium">{byId.get(company.id)?.plan??company.subscriptionPlan??'—'}</td><td className="px-4 py-3">{byId.get(company.id)?.billingCycle??'—'}</td>
+                    <td className="px-4 py-3 tabular-nums">{byId.get(company.id)?.endDate?.slice(0,10)??company.subscriptionEndDate?.slice(0, 10)??'—'}</td><td className="px-4 py-3">{byId.get(company.id)?.lastPayment?.slice(0,10)??'—'}</td><td className="px-4 py-3">{actions(company.id)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -287,6 +300,7 @@ export function CompanyManagement() {
           </form>
         </DialogContent>
       </Dialog>
+      <CompanySubscriptionAdminDialog company={selected?(byId.get(selected.companyId)??selected):null} view={adminView} onChange={setAdminView} onClose={()=>setSelected(null)}/>
     </section>
   );
 }

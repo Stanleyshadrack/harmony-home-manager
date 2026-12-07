@@ -73,6 +73,8 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { SystemLockControl } from '@/components/admin/SystemLockControl';
 import { CompanyManagement } from '@/components/admin/CompanyManagement';
+import { SubscriptionAdministration } from '@/components/admin/SubscriptionAdministration';
+import { useSearchParams } from 'react-router-dom';
 import { UserPasswordReset } from '@/components/admin/UserPasswordReset';
 import { BulkEmailForm } from '@/components/admin/BulkEmailForm';
 import { InviteUserDialog } from '@/components/admin/InviteUserDialog';
@@ -105,7 +107,8 @@ export default function AdminPortal() {
     getExpiredSubscriptions,
   } = useLandlords();
   
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [params]=useSearchParams();
+  const [activeTab, setActiveTab] = useState(params.get('tab')==='subscriptions'?'subscriptions':'dashboard');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedLandlord, setSelectedLandlord] = useState<LandlordTypes  | null>(null);
   const [showLandlordDialog, setShowLandlordDialog] = useState(false);
@@ -368,7 +371,7 @@ const [approvalLoading, setApprovalLoading] = useState(false);
         {/* Main Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
           <div className="w-full overflow-x-auto pb-1" role="region" aria-label="Admin portal sections" tabIndex={0}>
-           <TabsList className="flex h-auto min-h-11 w-max min-w-full items-center justify-start gap-1 p-1 lg:grid lg:w-full lg:min-w-[900px] lg:grid-cols-9">
+           <TabsList className="flex h-auto min-h-11 w-max min-w-full items-center justify-start gap-1 p-1 lg:grid lg:w-full lg:min-w-[1050px] lg:grid-cols-10">
             <TabsTrigger value="dashboard" className="flex min-h-11 shrink-0 items-center gap-2 px-3">
               <LayoutDashboard className="h-4 w-4" />
               <span className="inline">Overview</span>
@@ -885,10 +888,10 @@ const [approvalLoading, setApprovalLoading] = useState(false);
                       <div>
                         <p className="font-medium">{plan.name}</p>
                         <p className="text-sm text-muted-foreground">
-                          Up to {plan.maxUnits} units
+                          {plan.id==='ENTERPRISE'?'Custom capacity':'Up to '+plan.maxUnits+' units'}
                         </p>
                       </div>
-                      <span className="font-semibold">${plan.price}/mo</span>
+                      <span className="font-semibold">Manage in Subscriptions</span>
                     </div>
                   ))}
                 </CardContent>
