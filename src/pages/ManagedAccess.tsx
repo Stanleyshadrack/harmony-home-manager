@@ -21,6 +21,7 @@ export default function ManagedAccess({activation=false}:{activation?:boolean}){
   const [confirmation,setConfirmation]=useState('');
   const [factor,setFactor]=useState('');
   const [recovery,setRecovery]=useState(false);
+  const [rememberMe,setRememberMe]=useState(false);
   const [passkey,setPasskey]=useState(false);
   const [enrollment,setEnrollment]=useState<Enrollment|null>(null);
   const [codes,setCodes]=useState<string[]|null>(null);
@@ -43,7 +44,7 @@ export default function ManagedAccess({activation=false}:{activation?:boolean}){
         const claims=jwtDecode<JwtPayload>(tokens.accessToken);
         const homes:Record<string,string>={super_admin:'/admin-portal',landlord:'/dashboard',employee:'/employee-portal',tenant:'/tenant-portal'};
         if(!homes[String(claims.role).toLowerCase()])throw new Error('Invalid login');
-        tokenService.setTokens(tokens);
+        tokenService.setTokens(tokens,rememberMe);
         completeLogin(tokens.accessToken);
         navigate(consumeUnlockDestination(claims.email||claims.sub,homes[String(claims.role).toLowerCase()]),{replace:true});
       }
@@ -66,6 +67,7 @@ export default function ManagedAccess({activation=false}:{activation?:boolean}){
           {!activation&&!passkey&&<label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={recovery} onChange={e=>{setRecovery(e.target.checked);setFactor('')}}/>Use a recovery code</label>}
           {!passkey&&<div className="space-y-1"><Label htmlFor="factor">{recovery?'Recovery code':'Six-digit authenticator code'}</Label><Input id="factor" required autoComplete="one-time-code" inputMode={recovery?'text':'numeric'} pattern={recovery?undefined:'[0-9]{6}'} maxLength={recovery?128:6} value={factor} onChange={e=>setFactor(e.target.value)} /></div>}
         </>}
+        {!activation&&<div className="space-y-1"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rememberMe} disabled={busy} onChange={e=>setRememberMe(e.target.checked)}/>Remember me</label><p className="text-xs text-muted-foreground">Keep this browser signed in after closing it. Use only on a private device. Authentication, screen lock and expiry still apply.</p></div>}
         {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
         <Button className="w-full" disabled={busy} type="submit">{busy?'Verifying…':activation?(enrollment?'Complete activation':'Verify activation credential'):'Sign in'}</Button>
         {enrollment&&<Button type="button" variant="outline" disabled={busy} onClick={()=>{setEnrollment(null);setPassword('');setConfirmation('');setFactor('')}}>Restart enrollment</Button>}

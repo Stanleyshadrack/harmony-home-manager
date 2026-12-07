@@ -257,104 +257,58 @@ export function mapUnitFromApi(api: PropertyUnitApiResponse): Unit {
    🔒 KEEP useUnits EXACTLY AS YOU HAVE IT
 ====================================================== */
 
+const EMPTY_UNITS:Unit[]=[];
 export function useUnits() {
-  const queryClient = useQueryClient();
-  const { user, isLoading: authLoading } = useAuth();
-  const [units, setUnits] = useState<Unit[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-
-  /* =========================
-     📄 FETCH ALL UNITS
-  ========================= */
-  useEffect(() => {
-    if (authLoading) return;
-    if (!user) {
-      setUnits([]);
-      setLoadError(null);
-      setIsLoading(false);
-      return;
-    }
-    setIsLoading(true);
-
-    let active = true;
-    PropertyUnitsApi.fetchAll()
-      .then((res) => {
-        if (active) {
-          setUnits(res.map(mapUnitFromApi));
-          setLoadError(null);
-        }
-      })
-      .catch((error: unknown) => {
-        if (active) {
-          setUnits([]);
-          setLoadError(error instanceof Error ? error.message : 'Unable to load units');
-        }
-      })
-      .finally(() => { if (active) setIsLoading(false); });
-    return () => { active = false; };
-  }, [authLoading, user?.id]);
-
-  /* =========================
-     ➕ ADD UNIT
-  ========================= */
-  const addUnit = async (data: UnitFormData) => {
-    setIsLoading(true);
-    try {
-      const apiUnit = await PropertyUnitsApi.create(
-        mapUnitFormToApi(data)
-      );
-      const unit = mapUnitFromApi(apiUnit);
-      setUnits((prev) => [...prev, unit]);
-      await Promise.all([queryClient.invalidateQueries({ queryKey: ['properties'] }), queryClient.invalidateQueries({ queryKey: ['propertyStats'] })]);
+  const queryClient=useQueryClient();
+  const {user,isLoading:authLoading}=useAuth();
+  const key=['units',user?.id] as const;
+  const [saving,setSaving]=useState(false);
+  const unitsQuery=useQuery({
+    queryKey:key,
+    enabled:!authLoading&&!!user,
+    queryFn:async()=> (await PropertyUnitsApi.fetchAll()).map(mapUnitFromApi),
+    retry:false,
+    staleTime:0,
+    refetchOnMount:'always',
+  });
+  // A successful write remains successful even if a subsequent read fails.
+  // Invalidation refetches mounted consumers without a full page reload.
+  const refresh=async()=>{
+    await Promise.all([
+      queryClient.invalidateQueries({queryKey:['units',user?.id]}),
+      queryClient.invalidateQueries({queryKey:['properties',user?.id]}),
+      queryClient.invalidateQueries({queryKey:['propertyStats']}),
+      queryClient.invalidateQueries({queryKey:['unit-meter-options',user?.id]}),
+    ]);
+  };
+  const addUnit=async(data:UnitFormData)=>{
+    setSaving(true);
+    try{
+      const unit=mapUnitFromApi(await PropertyUnitsApi.create(mapUnitFormToApi(data)));
+      await queryClient.cancelQueries({queryKey:key});
+      queryClient.setQueryData<Unit[]>(key,prev=>[...(prev??[]).filter(u=>u.id!==unit.id),unit]);
+      await refresh();
       return unit;
-    } finally {
-      setIsLoading(false);
-    }
+    }finally{setSaving(false);}
   };
-
-  /* =========================
-     ✏️ UPDATE UNIT
-  ========================= */
-  const updateUnit = async (id: string, data: UnitFormData) => {
-    setIsLoading(true);
-    try {
-      const apiUnit = await PropertyUnitsApi.update(
-        id,
-        mapUnitFormToUpdateApi(data)
-      );
-      const updated = mapUnitFromApi(apiUnit);
-
-      setUnits((prev) =>
-        prev.map((u) => (u.id === id ? updated : u))
-      );
-
+  const updateUnit=async(id:string,data:UnitFormData)=>{
+    setSaving(true);
+    try{
+      const updated=mapUnitFromApi(await PropertyUnitsApi.update(id,mapUnitFormToUpdateApi(data)));
+      await queryClient.cancelQueries({queryKey:key});
+      queryClient.setQueryData<Unit[]>(key,prev=>[...(prev??[]).filter(u=>u.id!==id),updated]);
+      await refresh();
       return updated;
-    } finally {
-      setIsLoading(false);
-    }
+    }finally{setSaving(false);}
   };
-
-  /* =========================
-     🗑 DELETE UNIT
-  ========================= */
-  const deleteUnit = async (id: string) => {
-    setIsLoading(true);
-    try {
+  const deleteUnit=async(id:string)=>{
+    setSaving(true);
+    try{
       await PropertyUnitsApi.delete(id);
-      setUnits((prev) => prev.filter((u) => u.id !== id));
-      await Promise.all([queryClient.invalidateQueries({ queryKey: ['properties'] }), queryClient.invalidateQueries({ queryKey: ['propertyStats'] })]);
-    } finally {
-      setIsLoading(false);
-    }
+      await queryClient.cancelQueries({queryKey:key});
+      queryClient.setQueryData<Unit[]>(key,prev=>(prev??[]).filter(u=>u.id!==id));
+      await refresh();
+    }finally{setSaving(false);}
   };
-
-  return {
-    units,
-    isLoading,
-    loadError,
-    addUnit,
-    updateUnit,
-    deleteUnit,
-  };
+  return {units:unitsQuery.data??EMPTY_UNITS,isLoading:authLoading||unitsQuery.isLoading||saving,loadError:unitsQuery.error instanceof Error?unitsQuery.error.message:null,addUnit,updateUnit,deleteUnit,refresh};
 }

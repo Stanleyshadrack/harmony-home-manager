@@ -125,7 +125,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           throw new Error("Session identity mismatch");
         }
         if (active) {
-          localStorage.setItem('apartment:active-email', claims.email);
+          tokenService.setActiveEmail(claims.email);
           setUser({...claims,settlementOnly:actual.settlementOnly===true});
         }
       } catch (error) {
@@ -161,6 +161,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener("apartment:session-expired", expire);
     return () => window.removeEventListener("apartment:session-expired", expire);
   }, []);
+
+  // A persistent login may be cleared or replaced by another tab. Never let
+  // an old dashboard send requests with a different account's credentials.
+  useEffect(()=>{
+    const changed=(event:StorageEvent)=>{
+      if(event.storageArea!==window.localStorage || (event.key!==null&&event.key!=="accessToken") || tokenService.isTabOnly() || !user)return;
+      const token=tokenService.getAccessToken();
+      try {
+        if(!token||userFromAccessToken(token).id!==user.id)throw new Error("Session changed");
+      }catch{
+        authGeneration.current+=1;tokenService.detachTab();setUser(null);setIsLoading(false);
+      }
+    };
+    window.addEventListener("storage",changed);
+    return ()=>window.removeEventListener("storage",changed);
+  },[user?.id,userFromAccessToken]);
 
   // Load the real editable profile, not just JWT claims. This keeps
   // avatars and names synchronized after a profile photo is changed.
@@ -211,7 +227,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new Error("Missing access token");
       }
       const restored = userFromAccessToken(accessToken);
-      localStorage.setItem('apartment:active-email', restored.email);
+      tokenService.setActiveEmail(restored.email);
       setUser(restored);
     } catch {
       tokenService.clearTokens();

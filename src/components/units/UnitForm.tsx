@@ -2,10 +2,15 @@ import { useTranslation } from "react-i18next";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/contexts/AuthContext";
+import { metersApi } from "@/api/service/metersApi.service";
+import { OperationFeedbackDialog, type OperationFeedback } from "@/components/ui/OperationFeedbackDialog";
+import { availableUnitMeters,unitSaveFailure } from "@/utils/unitMeterAvailability";
 
 import { Unit, UnitFormData, Property  } from "@/types/property";
-import { useMeters } from "@/hooks/useMeters";
+
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -85,7 +90,10 @@ export function UnitForm({
      METERS
   ========================= */
 
-  const { meters, loading: metersLoading } = useMeters();
+  const {user,isLoading:authLoading}=useAuth();
+  const [feedback,setFeedback]=useState<OperationFeedback|null>(null);
+  const savingRef=useRef(false);
+  const [saving,setSaving]=useState(false);
 
   /* =========================
      FORM
@@ -129,19 +137,26 @@ export function UnitForm({
      FILTER METERS
   ========================= */
 
- const availableMeters = meters.filter(
-  (m) =>
-    String(m.propertyId) === String(propertyId) &&
-    (!m.unitId || m.unitId === unit?.id)
-);
-
+  const meterQuery=useQuery({
+    queryKey:['unit-meter-options',user?.id,String(propertyId??'')],
+    queryFn:()=>metersApi.fetchByProperty(String(propertyId)),
+    enabled:open&&!authLoading&&!!user&&!!propertyId,
+    retry:false,staleTime:0,refetchOnMount:'always',refetchOnWindowFocus:true,
+  });
+  const metersLoading=meterQuery.isFetching||meterQuery.isPending;
+  const availableMeters=availableUnitMeters(meterQuery.data??[],propertyId,unit?.id,unit?.meterId);
+  const selectedMeterId=watch("meterId");
+  useEffect(()=>{
+    if(!open||unit||meterQuery.isFetching||!meterQuery.isSuccess||!selectedMeterId)return;
+    if(!availableMeters.some(m=>String(m.id)===String(selectedMeterId)))setValue("meterId","",{shouldValidate:true});
+  },[open,unit,selectedMeterId,meterQuery.data,meterQuery.isFetching,meterQuery.isSuccess,setValue]);
   /* =========================
      RESET FORM
   ========================= */
 
   useEffect(() => {
     if (!open) return;
-
+    setFeedback(null);
     reset({
       propertyId: unit?.propertyId ?? (defaultPropertyId ? String(defaultPropertyId) : ""),
       unitNumber: unit?.unitNumber ?? "",
@@ -162,13 +177,30 @@ export function UnitForm({
      SUBMIT
   ========================= */
 
-  const handleFormSubmit = async (data: UnitFormData) => {
-    if (capacityBlocked || (!unit && data.unitFloor == null)) return;
-    try {
+  const handleFormSubmit=async(data:UnitFormData)=>{
+    if(savingRef.current||feedback||capacityBlocked||(!unit&&data.unitFloor==null)||metersLoading||meterQuery.isError)return;
+    savingRef.current=true;setSaving(true);
+    try{
+      if(!unit){
+        const fresh=await meterQuery.refetch();
+        if(fresh.isError||!fresh.data){
+          setFeedback({kind:'error',title:'Unable to refresh water meters',message:'Current water meter availability could not be verified.',guidance:'Check your connection and try again.'});return;
+        }
+        if(!availableUnitMeters(fresh.data,data.propertyId).some(m=>String(m.id)===String(data.meterId))){
+          setValue("meterId","",{shouldValidate:true});
+          setFeedback(unitSaveFailure(new Error("Meter already assigned")));return;
+        }
+      }
       await onSubmit(data);
       reset();
       onOpenChange(false);
-    } catch { /* Parent displays API error; keep form open. */ }
+    }catch(error){
+      if(!unit){
+        const fresh=await meterQuery.refetch();
+        if(fresh.data&&!availableUnitMeters(fresh.data,data.propertyId).some(m=>String(m.id)===String(data.meterId)))setValue("meterId","",{shouldValidate:true});
+      }
+      setFeedback(unitSaveFailure(error));
+    }finally{savingRef.current=false;setSaving(false);}
   };
 
   /* =========================
@@ -199,7 +231,7 @@ export function UnitForm({
   ========================= */
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <><Dialog open={open} onOpenChange={v=>{if(!saving&&!feedback)onOpenChange(v);}}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
 
         <DialogHeader>
@@ -221,11 +253,12 @@ export function UnitForm({
     <Label>Property *</Label>
 
     <Select
-      disabled={!!unit}
+      disabled={!!unit||saving}
       value={propertyId ? String(propertyId) : ""}
-      onValueChange={(value) =>
-        setValue("propertyId", value, { shouldValidate: true })
-      }
+      onValueChange={(value) => {
+        setValue("propertyId", value, { shouldValidate: true });
+        setValue("meterId","",{shouldValidate:true});
+      }}
     >
       <SelectTrigger>
         <SelectValue placeholder="Select a property" />
@@ -349,6 +382,7 @@ export function UnitForm({
   <Label>Water Meter *</Label>
 
   <Select
+    disabled={saving||metersLoading||meterQuery.isError||!!unit||!propertyId}
     value={watch("meterId") ? String(watch("meterId")) : ""}
     onValueChange={(value) =>
       setValue("meterId", value, { shouldValidate: true })
@@ -380,6 +414,8 @@ export function UnitForm({
 </SelectContent>
   </Select>
 
+  {meterQuery.isError&&<div className="flex items-center gap-2 text-sm text-destructive"><span>Unable to load current water meters.</span><Button type="button" size="sm" variant="outline" onClick={()=>void meterQuery.refetch()}>Retry</Button></div>}
+  {unit&&<p className="text-xs text-muted-foreground">Use Water Meters to change an existing meter assignment.</p>}
   {errors.meterId && (
     <p className="text-sm text-destructive">
       {errors.meterId.message}
@@ -393,13 +429,14 @@ export function UnitForm({
     <Button
       variant="outline"
       type="button"
+      disabled={saving}
       onClick={() => onOpenChange(false)}
     >
       Cancel
     </Button>
 
-    <Button type="submit" disabled={isLoading || capacityBlocked}>
-      {isLoading ? (
+    <Button type="submit" disabled={isLoading || saving || capacityBlocked || metersLoading || meterQuery.isError}>
+      {isLoading || saving ? (
         <>
           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
           Saving...
@@ -413,6 +450,6 @@ export function UnitForm({
 
 </form>
       </DialogContent>
-    </Dialog>
+    </Dialog><OperationFeedbackDialog feedback={feedback} onClose={()=>setFeedback(null)}/></>
   );
 }

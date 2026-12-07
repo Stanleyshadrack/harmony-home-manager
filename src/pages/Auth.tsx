@@ -31,6 +31,7 @@ export default function Auth() {
   const [resetEmail, setResetEmail] = useState('');
   const [forcePasswordEmail, setForcePasswordEmail] = useState('');
   const [otpEmail, setOtpEmail] = useState('');
+  const [otpRememberMe, setOtpRememberMe] = useState(false);
   const [otpUserId, setOtpUserId] = useState('');
   const [pendingLoginRedirect, setPendingLoginRedirect] = useState<string | null>(null);
   const [pendingApprovalData, setPendingApprovalData] = useState<{ email: string; role: string } | null>(null);
@@ -136,7 +137,8 @@ const homeByRole: Record<string, string> = {
                 <LoginForm 
                   onSwitchToRegister={() => setAuthView('register')} 
                   onForgotPassword={() => setAuthView('forgot-password')}
-                  onRequireOTP={(email, redirect) => {
+                  onRequireOTP={(email, redirect, rememberMe) => {
+                    setOtpRememberMe(rememberMe === true);
                     setOtpEmail(email);
                     setPendingLoginRedirect(redirect);
                     setAuthView('email-otp');
@@ -183,8 +185,9 @@ const homeByRole: Record<string, string> = {
               {authView === 'email-otp' && (
                 <EmailOTPVerification
                   email={otpEmail}
+                  rememberMe={otpRememberMe}
                 
-                  onBack={() => setAuthView('login')}
+                  onBack={() => {setOtpRememberMe(false);setAuthView('login');}}
                   onSuccess={(tokens: AuthTokens) => {
                     // Only an authenticated matching account can return to the locked page.
                     const payload = jwtDecode<JwtPayload>(tokens.accessToken);
