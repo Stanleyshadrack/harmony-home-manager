@@ -1,6 +1,6 @@
 import {apiRequest} from '@/api/https';
 import type {SubscriptionPlan,BillingCycle} from '@/api/dto/SubscriptionResponse';
-export type CataloguePlan={id:SubscriptionPlan;name:string;maxProperties:number|null;maxUnits:number|null;monthlyPrice:number|null;annualPrice:number|null;currency:'KES';annualDiscountPercent:number};
+export type CataloguePlan={id:SubscriptionPlan;name:string;maxProperties:number|null;maxUnits:number|null;monthlyPrice:number|null;annualPrice:number|null;currency:'KES';annualDiscountPercent:number;secureMessaging:boolean;reminders:boolean;financialReports:boolean};
 export type EnterpriseQuote={companyId:number;maxProperties:number;maxUnits:number;monthlyPrice:number;annualPrice:number;currency:'KES'};
 export type EnterpriseRequest={maxProperties:number;maxUnits:number;monthlyPrice:number};
 const ROOT='/api/subscriptions';

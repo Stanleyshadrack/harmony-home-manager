@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import { NavLink } from '@/components/NavLink';
 import { useAuth, UserRole } from '@/contexts/AuthContext';
+import { useSubscriptionFeatures,featureForPath } from '@/hooks/useSubscriptionFeatures';
 import {
   Sidebar,
   SidebarContent,
@@ -134,6 +135,7 @@ function loadCollapsedGroups(key:string):string[]{
 export function AppSidebar() {
   const { t } = useTranslation();
   const { user, logout } = useAuth();
+  const features=useSubscriptionFeatures();
   const {allowed}=useEmployeeAccess();
   const avatarSrc = useProtectedMedia(user?.avatarUrl);
   const { state, isMobile, setOpenMobile } = useSidebar();
@@ -144,7 +146,7 @@ export function AppSidebar() {
   // The shared desktop/mobile menu uses the existing role and feature gates.
   const visibleGroups=navigationGroups.map(group=>({
     ...group,
-    items:group.items.filter(item=>item.roles.includes(userRole)&&(item.url!=='/maintenance'||allowed('MAINTENANCE_WORK'))&&(!user?.settlementOnly||item.url==='/movements/history')),
+    items:group.items.filter(item=>(!featureForPath(item.url)||features.allowed(featureForPath(item.url)!))&&item.roles.includes(userRole)&&(item.url!=='/maintenance'||allowed('MAINTENANCE_WORK'))&&(!user?.settlementOnly||item.url==='/movements/history')),
   })).filter(group=>group.items.length>0);
   const activeGroup=visibleGroups.find(group=>group.items.some(item=>matchesRoute(location.pathname,item.url)))?.id;
   const storageKey='propmanager.navigation.groups.v1:'+userRole+':'+(user?.id??'anonymous');

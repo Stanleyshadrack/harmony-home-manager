@@ -7,15 +7,16 @@ import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription,DialogFooter} from '@/components/ui/dialog';
 import {OperationFeedbackDialog,type OperationFeedback} from '@/components/ui/OperationFeedbackDialog';
-import {Building2,Check,RefreshCw} from 'lucide-react';
+import {Building2,Check,RefreshCw,Lock} from 'lucide-react';
 import {apiRequest} from '@/api/https';
 import {useAuth} from '@/contexts/AuthContext';
+import {useSubscriptionFeatures} from '@/hooks/useSubscriptionFeatures';
 import {subscriptionCatalogue,priceForCycle,kes,remaining,type CataloguePlan,type EnterpriseQuote} from '@/api/service/subscriptionCatalogue';
 import type {SubscriptionResponse,BillingCycle} from '@/api/dto/SubscriptionResponse';
 import {RecordListTable} from '@/components/ui/record-list-table';
 import {CompanySubscriptionPayment,AdminSubscriptionInvoices,type CheckoutSelection} from '@/components/billing/CompanySubscriptionPayment';
 
-const coreFeatures=['Property and tenant management','Rent and water billing','Maintenance and employee management','Secure messaging','Financial reports'];
+const coreFeatures=['Property and tenant management','Rent and water billing','Maintenance and employee management'];
 function Usage({label,used,limit}:{label:string;used:number;limit:number}){
  const percent=limit>0?Math.min(100,100*used/limit):100;
  return <div className="rounded-lg border p-4 space-y-2"><div className="flex justify-between text-sm"><span>{label}</span><strong>{used} / {limit}</strong></div>
@@ -25,6 +26,7 @@ function Usage({label,used,limit}:{label:string;used:number;limit:number}){
 function statusLabel(s:SubscriptionResponse){return s.status==='ACTIVE'&&s.inGrace?'Grace period':s.status==='ACTIVE'&&s.trial?'Free trial':s.status.charAt(0)+s.status.slice(1).toLowerCase();}
 export default function SubscriptionPlans(){
  const {user}=useAuth();
+ const features=useSubscriptionFeatures();
  const admin=user?.role==='super_admin',landlord=user?.role==='landlord';
  const [cycle,setCycle]=useState<BillingCycle>('MONTHLY');
  const [plans,setPlans]=useState<CataloguePlan[]>([]);
@@ -89,12 +91,12 @@ export default function SubscriptionPlans(){
     const select=()=>{if(canPay&&amount!=null&&cap.maxProperties!=null&&cap.maxUnits!=null)setCheckout({plan:p.id,cycle,price:amount,properties:cap.maxProperties,units:cap.maxUnits});};
     return <Card key={p.id} className={subscription?.plan===p.id?'border-primary':''}><CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><CardTitle>{p.name}</CardTitle>{subscription?.plan===p.id&&<Badge>Current plan</Badge>}</div><CardDescription>{p.id==='BASIC'?'For individual landlords':p.id==='PREMIUM'?'For growing portfolios':'Tailored to larger portfolios'}</CardDescription></CardHeader><CardContent className="space-y-4">
      <div><div className="text-2xl font-semibold">{amount==null?'Custom pricing':kes(amount)}</div><p className="text-sm text-muted-foreground">{amount==null?'Contact your administrator':cycle==='ANNUAL'?'Per year':'Per month'}</p>{cycle==='ANNUAL'&&amount!=null&&monthly!=null&&<p className="text-xs text-success">Save {kes(Math.round((monthly*12-amount)*100)/100)} yearly</p>}</div>
-     <div className="space-y-2 text-sm">{[cap.maxProperties==null?'Custom property capacity':cap.maxProperties+' '+(cap.maxProperties===1?'property':'properties'),cap.maxUnits==null?'Custom unit capacity':cap.maxUnits+' units',...coreFeatures].map(feature=><div key={feature} className="flex gap-2 items-start"><Check className="h-4 w-4 shrink-0 text-success"/><span>{feature}</span></div>)}</div>
+     <div className="space-y-2 text-sm">{[cap.maxProperties==null?'Custom property capacity':cap.maxProperties+' '+(cap.maxProperties===1?'property':'properties'),cap.maxUnits==null?'Custom unit capacity':cap.maxUnits+' units',...coreFeatures].map(feature=><div key={feature} className="flex gap-2 items-start"><Check className="h-4 w-4 shrink-0 text-success"/><span>{feature}</span></div>)}{([{name:'Secure messaging',enabled:p.secureMessaging},{name:'Reminders',enabled:p.reminders},{name:'Financial reports',enabled:p.financialReports}]).map(feature=><div key={feature.name} className={'flex gap-2 items-start '+(!feature.enabled?'text-muted-foreground':'')}>{feature.enabled?<Check className="h-4 w-4 shrink-0 text-success"/>:<Lock className="h-4 w-4 shrink-0"/>}<span>{feature.name}{!feature.enabled?' · Premium / Enterprise only':''}</span></div>)}</div>
      {admin&&!isEnterprise?<Button className="w-full" variant="outline" disabled={busy} onClick={()=>{setPricePlan(p);setPrice(String(p.monthlyPrice??''));}}>Edit monthly price</Button>:<Button className="w-full" variant="outline" disabled={!canPay} onClick={select}>{!paymentEnabled?(isEnterprise?'Custom quotation':'Payments not enabled'):paymentBlocked?'Payment pending':!canPay?'Not available for this portfolio':subscription?.plan===p.id?'Renew plan':'Select plan'}</Button>}
     </CardContent></Card>;
    })}</div></section>
    <p className="text-xs text-muted-foreground">Prices are future subscription quotations in KES. Annual billing includes a 5% discount. Standard plans have no setup fee. New companies receive a 30-day Basic trial, followed by a seven-day grace period. Subscription payments use a separate verified M-Pesa service when enabled. No card details are collected.</p>
-   {landlord&&subscription&&<CompanySubscriptionPayment key={subscription.companyId} companyName={subscription.companyName} selection={checkout} onClose={()=>setCheckout(null)} onRefresh={()=>setRevision(n=>n+1)} onAvailability={(enabled,blocked)=>{setPaymentEnabled(enabled);setPaymentBlocked(blocked);}}/>}
+   {landlord&&subscription&&<CompanySubscriptionPayment key={subscription.companyId} companyName={subscription.companyName} selection={checkout} onClose={()=>setCheckout(null)} onRefresh={()=>{setRevision(n=>n+1);void features.refresh();}} onAvailability={(enabled,blocked)=>{setPaymentEnabled(enabled);setPaymentBlocked(blocked);}}/>}
   </div>}
   <AdminSubscriptionInvoices company={historyCompany} onClose={()=>setHistoryCompany(null)}/>
   <Dialog open={!!pricePlan} onOpenChange={v=>{if(!v&&!busy)setPricePlan(null);}}><DialogContent><DialogHeader><DialogTitle>Edit {pricePlan?.name} price</DialogTitle><DialogDescription>Future monthly quotation in KES. Existing payments remain unchanged.</DialogDescription></DialogHeader><Label htmlFor="monthly-price">Monthly price (KES)</Label><Input id="monthly-price" type="number" min="0.01" step="0.01" value={price} disabled={busy} onChange={e=>setPrice(e.target.value)}/><DialogFooter><Button variant="outline" disabled={busy} onClick={()=>setPricePlan(null)}>Cancel</Button><Button disabled={busy||!Number.isFinite(Number(price))||Number(price)<=0} onClick={()=>void savePrice()}>Save price</Button></DialogFooter></DialogContent></Dialog>
