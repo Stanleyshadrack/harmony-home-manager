@@ -1,3 +1,6 @@
+import {formatUnitFloor} from '@/utils/formatUnitFloor';
+import {useSubscriptionCapacity,capacityUsage,isSubscriptionLimit} from '@/hooks/useSubscriptionCapacity';
+import {CapacityIndicator,CapacityUpgradeDialog} from '@/components/billing/SubscriptionCapacity';
 import { useTranslation } from "react-i18next";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -129,6 +132,8 @@ export function UnitForm({
 
   const propertyId = watch("propertyId");
   const selectedProperty = properties.find(p => String(p.id) === String(propertyId));
+  const subscriptionCapacity=useSubscriptionCapacity(selectedProperty?.companyId);
+  const [upgradeOpen,setUpgradeOpen]=useState(false);
   const capacityBlocked = !unit && (!selectedProperty || selectedProperty.unitCapacity == null || selectedProperty.remainingUnits == null || selectedProperty.remainingUnits <= 0);
   const unitType = watch("unitType");
   const status = watch("status");
@@ -156,7 +161,7 @@ export function UnitForm({
 
   useEffect(() => {
     if (!open) return;
-    setFeedback(null);
+    setFeedback(null);setUpgradeOpen(false);
     reset({
       propertyId: unit?.propertyId ?? (defaultPropertyId ? String(defaultPropertyId) : ""),
       unitNumber: unit?.unitNumber ?? "",
@@ -182,6 +187,9 @@ export function UnitForm({
     savingRef.current=true;setSaving(true);
     try{
       if(!unit){
+        const cap=await subscriptionCapacity.refetch();
+        if(cap.isError||!cap.data){setFeedback({kind:'error',title:'Unable to verify subscription',message:'Refresh company capacity and try again.'});return;}
+        if(capacityUsage(cap.data,'units').blocked){setUpgradeOpen(true);return;}
         const fresh=await meterQuery.refetch();
         if(fresh.isError||!fresh.data){
           setFeedback({kind:'error',title:'Unable to refresh water meters',message:'Current water meter availability could not be verified.',guidance:'Check your connection and try again.'});return;
@@ -195,6 +203,7 @@ export function UnitForm({
       reset();
       onOpenChange(false);
     }catch(error){
+      if(!unit&&isSubscriptionLimit(error)){await subscriptionCapacity.refetch();setUpgradeOpen(true);return;}
       if(!unit){
         const fresh=await meterQuery.refetch();
         if(fresh.data&&!availableUnitMeters(fresh.data,data.propertyId).some(m=>String(m.id)===String(data.meterId)))setValue("meterId","",{shouldValidate:true});
@@ -231,7 +240,7 @@ export function UnitForm({
   ========================= */
 
   return (
-    <><Dialog open={open} onOpenChange={v=>{if(!saving&&!feedback)onOpenChange(v);}}>
+    <><Dialog open={open} onOpenChange={v=>{if(!saving&&!feedback&&!upgradeOpen)onOpenChange(v);}}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
 
         <DialogHeader>
@@ -246,6 +255,7 @@ export function UnitForm({
           </DialogDescription>
         </DialogHeader>
 
+        {!unit&&subscriptionCapacity.data&&<CapacityIndicator subscription={subscriptionCapacity.data} kind="units" onUpgrade={()=>setUpgradeOpen(true)}/>}
         <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-6">
 
   {/* PROPERTY */}
@@ -334,8 +344,9 @@ export function UnitForm({
     {/* UNIT FLOOR */}
     <div className="space-y-2">
       <Label>Unit Floor {!unit && "*"}</Label>
-      <Input type="number" step={1} required={!unit} placeholder="0 = ground floor" {...register("unitFloor")} />
-      <p className="text-xs text-muted-foreground">0 = ground floor; negative numbers = basement.</p>
+      <Input type="number" step={1} required={!unit} placeholder="0 = Ground Floor" {...register("unitFloor")} />
+      <p className="text-xs text-muted-foreground">0 = Ground Floor, 1 = First Floor, 2 = Second Floor, -1 = First Basement.</p>
+      <p className="text-sm font-medium" aria-live="polite">{formatUnitFloor(watch("unitFloor"))}</p>
       {errors.unitFloor && <p className="text-sm text-destructive">{errors.unitFloor.message}</p>}
     </div>
 
@@ -450,6 +461,6 @@ export function UnitForm({
 
 </form>
       </DialogContent>
-    </Dialog><OperationFeedbackDialog feedback={feedback} onClose={()=>setFeedback(null)}/></>
+    </Dialog><OperationFeedbackDialog feedback={feedback} onClose={()=>setFeedback(null)}/><CapacityUpgradeDialog open={upgradeOpen} onClose={()=>setUpgradeOpen(false)} subscription={subscriptionCapacity.data??null} kind="units" admin={subscriptionCapacity.admin}/></>
   );
 }

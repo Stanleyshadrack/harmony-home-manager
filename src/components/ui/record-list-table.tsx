@@ -21,12 +21,13 @@ export type RecordColumn<T> = {
 
 /** Accessible, horizontally scrollable list view, with all row actions in the last column. */
 export function RecordListTable<T>({
-  records,columns,getKey,actions,emptyMessage='No records found'
+  records,columns,getKey,actions,renderActions,emptyMessage='No records found'
 }:{
   records:readonly T[];
   columns:readonly RecordColumn<T>[];
   getKey:(item:T)=>string|number;
   actions:(item:T)=>RecordAction[];
+  renderActions?:(item:T)=>ReactNode;
   emptyMessage?:string;
 }){
   return <div className="min-w-0 overflow-x-auto rounded-lg border bg-card">
@@ -40,7 +41,7 @@ export function RecordListTable<T>({
         records.map(item=><TableRow key={getKey(item)}>
           {columns.map(col=><TableCell key={col.key} className={col.className}>{col.render(item)}</TableCell>)}
           <TableCell className="text-right">
-            <DropdownMenu>
+            {renderActions?renderActions(item):<DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button type="button" variant="ghost" size="icon" className="h-9 w-9" aria-label={`Actions for row ${getKey(item)}`}>
                   <MoreHorizontal className="h-4 w-4"/><span className="sr-only">Row actions</span>
@@ -54,7 +55,7 @@ export function RecordListTable<T>({
                     onSelect={action.onSelect}>{action.label}</DropdownMenuItem>
                 </div>)}
               </DropdownMenuContent>
-            </DropdownMenu>
+            </DropdownMenu>}
           </TableCell>
         </TableRow>)}
       </TableBody>

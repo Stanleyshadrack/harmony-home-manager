@@ -76,6 +76,7 @@ export function useProperties() {
 
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['properties'] });
+      queryClient.invalidateQueries({queryKey:['subscription-capacity']});
 
       toast({
         title: 'Success',
@@ -101,6 +102,7 @@ export function useProperties() {
 
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['properties'] });
+      queryClient.invalidateQueries({queryKey:['subscription-capacity']});
 
       toast({
         title: 'Success',
@@ -125,6 +127,7 @@ export function useProperties() {
 
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['properties'] });
+      queryClient.invalidateQueries({queryKey:['subscription-capacity']});
 
       toast({
         title: 'Success',
@@ -155,6 +158,7 @@ export function useProperties() {
 
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['properties'] });
+      queryClient.invalidateQueries({queryKey:['subscription-capacity']});
 
       toast({
         title: 'Success',
@@ -180,6 +184,7 @@ export function useProperties() {
 
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['properties'] });
+      queryClient.invalidateQueries({queryKey:['subscription-capacity']});
 
       toast({
         title: 'Success',
@@ -279,6 +284,7 @@ export function useUnits() {
       queryClient.invalidateQueries({queryKey:['properties',user?.id]}),
       queryClient.invalidateQueries({queryKey:['propertyStats']}),
       queryClient.invalidateQueries({queryKey:['unit-meter-options',user?.id]}),
+      queryClient.invalidateQueries({queryKey:['subscription-capacity']}),
     ]);
   };
   const addUnit=async(data:UnitFormData)=>{

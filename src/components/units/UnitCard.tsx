@@ -1,3 +1,4 @@
+import {formatUnitFloor} from '@/utils/formatUnitFloor';
 import { useTranslation } from 'react-i18next';
 import { Unit } from '@/types/property';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -56,11 +57,11 @@ case 'maintenance':
   };
 
   return (
-    <Card className="hover:shadow-md transition-shadow">
-      <CardHeader className="pb-3">
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3">
-            <div className={`p-2 rounded-lg ${
+    <Card className="min-w-0 h-full hover:shadow-md transition-shadow">
+      <CardHeader className="p-4 pb-3">
+        <div className="flex min-w-0 items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-1 items-start gap-2">
+            <div className={`p-2 shrink-0 rounded-lg ${
               unit.status === 'occupied' ? 'bg-success/10' :
               unit.status === 'vacant' ? 'bg-info/10' : 'bg-warning/10'
             }`}>
@@ -69,19 +70,19 @@ case 'maintenance':
                 unit.status === 'vacant' ? 'text-info' : 'text-warning'
               }`} />
             </div>
-            <div>
-              <h3 className="font-semibold text-lg">{unit.unitNumber}</h3>
+            <div className="min-w-0">
+              <h3 className="font-semibold text-lg break-words">{unit.unitNumber}</h3>
               {propertyName && (
-                <p className="text-sm text-muted-foreground">{propertyName}</p>
+                <p className="text-sm text-muted-foreground break-words">{propertyName}</p>
               )}
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1">
             {getStatusBadge(unit.status)}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-8 w-8">
-                  <MoreVertical className="h-4 w-4" />
+                <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label={'Actions for unit '+unit.unitNumber}>
+                  <MoreVertical className="h-4 w-4 shrink-0" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -102,39 +103,39 @@ case 'maintenance':
           </div>
         </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="min-w-0 px-4 pb-4">
         <div className="space-y-4">
           <Badge variant="outline">{getUnitTypeLabel(unit.unitType)}</Badge>
           
-          <div className="grid grid-cols-3 gap-2 text-sm">
-            <div className="flex items-center gap-1 text-muted-foreground">
-              <Bed className="h-4 w-4" />
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+            <div className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-muted-foreground">
+              <Bed className="h-4 w-4 shrink-0" />
               <span>{unit.bedrooms} {unit.bedrooms === 1 ? 'Bed' : 'Beds'}</span>
             </div>
-            <div className="flex items-center gap-1 text-muted-foreground">
-              <Bath className="h-4 w-4" />
+            <div className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-muted-foreground">
+              <Bath className="h-4 w-4 shrink-0" />
               <span>{unit.bathrooms} {unit.bathrooms === 1 ? 'Bath' : 'Baths'}</span>
             </div>
-            <div className="flex items-center gap-1 text-muted-foreground">
-              <Square className="h-4 w-4" />
-              <span>{unit.unitFloor == null ? 'Floor not set' : unit.unitFloor === 0 ? 'Ground floor' : `Floor ${unit.unitFloor}`}</span>
+            <div className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-muted-foreground">
+              <Square className="h-4 w-4 shrink-0" />
+              <span>{formatUnitFloor(unit.unitFloor)}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-           <Droplets className="h-4 w-4 text-blue-400" />
-<span>Meter : {unit.meterName}</span>
+          <div className="flex min-w-0 items-start gap-2 text-sm text-muted-foreground">
+           <Droplets className="h-4 w-4 shrink-0 mt-0.5 text-blue-400" />
+<span className="min-w-0 [overflow-wrap:anywhere]">Meter: {unit.meterName || "Not assigned"}</span>
           </div>
 
           <div className="pt-2 border-t">
-            <div className="flex justify-between items-center">
+            <div className="grid grid-cols-2 items-start gap-2">
               <div>
                 <p className="text-sm text-muted-foreground">{t('units.monthlyRent')}</p>
-                <p className="text-lg font-bold text-primary">{formatCurrency(unit.monthlyRent)}</p>
+                <p className="text-lg font-bold text-primary break-words tabular-nums">{formatCurrency(unit.monthlyRent)}</p>
               </div>
               <div className="text-right">
                 <p className="text-sm text-muted-foreground">{t('units.deposit')}</p>
-                <p className="text-sm font-medium">{formatCurrency(unit.deposit)}</p>
+                <p className="text-sm font-medium break-words tabular-nums">{formatCurrency(unit.deposit)}</p>
               </div>
             </div>
           </div>

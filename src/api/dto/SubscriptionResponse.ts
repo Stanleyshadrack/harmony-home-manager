@@ -1,11 +1,19 @@
 export type SubscriptionPlan = "BASIC" | "PREMIUM" | "ENTERPRISE";
 
-export type SubscriptionStatus = "ACTIVE" | "SUSPENDED" | "EXPIRED";
+export type SubscriptionStatus = "ACTIVE" | "SUSPENDED" | "EXPIRED" | "PENDING";
 
 
 export interface SubscriptionResponse {
   id: number;
-  landlordId: number;
+  companyId: number;
+  companyName: string;
+  landlordId?: number;
+  trial?: boolean;
+  complimentary?: boolean;
+  inGrace?: boolean;
+  graceEndDate?: string;
+  overCapacity?: boolean;
+  daysRemaining?: number;
   plan: SubscriptionPlan;
   billingCycle: BillingCycle;
   status: SubscriptionStatus;

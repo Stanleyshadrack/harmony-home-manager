@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation } from 'react-router-dom';
 import { getRoleModuleLabel } from '@/lib/roleModuleLabels';
 import { useAuth } from '@/contexts/AuthContext';
+import {useSubscriptionFeatures} from '@/hooks/useSubscriptionFeatures';
 import { SidebarProvider, SidebarTrigger, SidebarInset, useSidebar } from '@/components/ui/sidebar';
 import { Button } from '@/components/ui/button';
 import { Menu } from 'lucide-react';
@@ -49,6 +50,7 @@ function MobileNavigationButton() {
 export function DashboardLayout({ children, title, breadcrumbs }: DashboardLayoutProps) {
   useTranslation(); // Re-render shared module labels when the selected language changes.
   const { isAuthenticated, isLoading, user } = useAuth();
+  const features=useSubscriptionFeatures();
   const location = useLocation();
   const modulePath = '/' + location.pathname.split('/').filter(Boolean)[0];
   const moduleLabel = user ? getRoleModuleLabel(modulePath, user.role, '') : '';
@@ -103,18 +105,18 @@ export function DashboardLayout({ children, title, breadcrumbs }: DashboardLayou
 
             <span className="min-w-0 flex-1 truncate text-sm font-medium sm:hidden" title={displayTitle}>{displayTitle||displayBreadcrumbs?.[displayBreadcrumbs.length-1]?.label}</span>
             <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
-              <DeviceCallNotifications />
+              {features.allowed('secureMessaging')&&<DeviceCallNotifications />}
               <NotificationBell />
               <LanguageSwitcher />
               <ThemeSwitcher />
             </div>
           </header>
 
-          <IncomingCallBanner />
+          {features.allowed('secureMessaging')&&<IncomingCallBanner />}
 
           {/* Main Content */}
-          <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
-            <div className="container w-full px-4 py-5 sm:px-6 sm:py-6">
+          <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]">
+            <div className="container min-w-0 w-full px-4 py-5 sm:px-6 sm:py-6">
               {displayTitle && (
                 <h1 className="text-2xl font-bold mb-6">{displayTitle}</h1>
               )}
