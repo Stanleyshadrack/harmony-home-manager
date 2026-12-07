@@ -50,7 +50,7 @@ export function useMeters() {
 
       toast({
         title: "Meter Added",
-        description: `Water meter ${meter.id} created successfully`,
+        description: `Water meter ${created.meterName} created successfully`,
       });
 
       await loadStats();
@@ -179,6 +179,6 @@ export function useMeters() {
     assignMeter,
     unassignMeter,
     deleteMeter,
-    reload: loadMeters,
+    reload: async()=>{await Promise.all([loadMeters(),loadStats()]);},
   };
 }
