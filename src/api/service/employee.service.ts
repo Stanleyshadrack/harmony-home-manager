@@ -84,6 +84,8 @@ export const getAllEmployees = async (): Promise<{
     firstName: emp.firstName ?? '',
     lastName: emp.lastName ?? '',
     phone: emp.phone ?? undefined,
+    assignedPropertyIds: Array.isArray(emp.propertyIds) ? emp.propertyIds.map(String) : emp.assignedPropertyId != null ? [String(emp.assignedPropertyId)] : [],
+    assignedPropertyNames: Array.isArray(emp.propertyIds) ? emp.propertyIds.map((id,index)=>emp.propertyNames?.[index] || `Property #${id}`) : emp.assignedPropertyId != null ? [emp.assignedPropertyName || `Property #${emp.assignedPropertyId}`] : [],
     assignedPropertyId: emp.propertyIds?.[0] != null
       ? String(emp.propertyIds[0])
       : emp.assignedPropertyId != null ? String(emp.assignedPropertyId) : undefined,
