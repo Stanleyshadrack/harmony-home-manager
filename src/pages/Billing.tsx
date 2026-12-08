@@ -1,3 +1,4 @@
+import { MerchantRegistry, merchantRegistryEnabled } from '@/components/billing/MerchantRegistry';
 import { ViewModeToggle, useViewMode } from '@/components/ui/view-mode-toggle';
 import { useEffect, useState } from 'react';
 import { useFinancialSummary, formatFinancialAmount } from '@/hooks/useFinancialSummary';
@@ -442,7 +443,7 @@ export default function Billing() {
             <DepositManagementPanel/>
           </TabsContent>
           <TabsContent value="payment-settings" className="mt-4">
-            <InvoicePaymentSettingsPanel/>
+            <InvoicePaymentSettingsPanel/>{merchantRegistryEnabled&&canManageBilling&&<div className="mt-6"><MerchantRegistry/></div>}
           </TabsContent>
           <TabsContent value="payments" className="mt-4">
             {filteredPayments.length === 0 ? (
