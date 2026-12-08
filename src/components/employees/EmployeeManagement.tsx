@@ -1,8 +1,7 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { employeeAccessEnabled } from '@/lib/employeeAccess';
 import { EmployeeAccessEditor } from './EmployeeAccessEditor';
 import { Employee } from '@/hooks/useEmployees';
-import { useProperties } from '@/hooks/useProperties';
 import { useMaintenance } from '@/hooks/useMaintenance';
 import { useAuth } from '@/contexts/AuthContext';
 import { InviteUserDialog } from '@/components/admin/InviteUserDialog';
@@ -94,7 +93,6 @@ export function EmployeeManagement() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const [accessEmployeeId,setAccessEmployeeId]=useState<number|null>(null);
-  const { properties } = useProperties();
   const { requests, assignRequest } = useMaintenance();
   const { sendQuickNotification } = useNotifications();
   
@@ -106,7 +104,15 @@ export function EmployeeManagement() {
   const [showAssignDialog, setShowAssignDialog] = useState(false);
   const [showDetailDialog, setShowDetailDialog] = useState(false);
   const [showTaskAssignDialog, setShowTaskAssignDialog] = useState(false);
-  const [selectedPropertyId, setSelectedPropertyId] = useState('');
+  const [assignmentChoices,setAssignmentChoices]=useState<{id:number;name:string}[]>([]);
+  const [selectedPropertyIds,setSelectedPropertyIds]=useState<number[]>([]);
+  const [assignmentSearch,setAssignmentSearch]=useState('');
+  const [assignmentLoading,setAssignmentLoading]=useState(false);
+  const [assignmentSaving,setAssignmentSaving]=useState(false);
+  const [assignmentError,setAssignmentError]=useState('');
+  const assignmentGeneration=useRef(0);
+  const assignmentLock=useRef(false);
+  const visibleAssignmentChoices=assignmentChoices.filter(p=>p.name.toLowerCase().includes(assignmentSearch.trim().toLowerCase()));
   
   // Rejection dialog for pending registrations
   const [selectedRegistration, setSelectedRegistration] = useState<Employee | null>(null);
@@ -157,22 +163,40 @@ export function EmployeeManagement() {
     }
   };
 
+  const openAssignment=async(employee:Employee)=>{
+    const generation=++assignmentGeneration.current;
+    setSelectedEmployee(employee);
+    setAssignmentChoices([]);setSelectedPropertyIds([]);setAssignmentSearch('');setAssignmentError('');
+    setAssignmentLoading(true);setShowAssignDialog(true);
+    try{
+      const result=await apiRequest<null,{properties:{id:number;name:string}[];assignedPropertyIds:number[]}>({path:`/api/employees/${employee.id}/property-options`,method:'GET'});
+      if(generation!==assignmentGeneration.current)return;
+      if(!Array.isArray(result.properties)||!Array.isArray(result.assignedPropertyIds)||result.assignedPropertyIds.some(id=>!result.properties.some(p=>p.id===id)))throw new Error('Existing property scope could not be verified. No assignments were changed.');
+      setAssignmentChoices(result.properties);
+      setSelectedPropertyIds([...new Set(result.assignedPropertyIds)]);
+    }catch(error){if(generation===assignmentGeneration.current)setAssignmentError(error instanceof Error?error.message:'Unable to load authorized properties');}
+    finally{if(generation===assignmentGeneration.current)setAssignmentLoading(false);}
+  };
+  const closeAssignment=()=>{
+    if(assignmentLock.current)return;
+    assignmentGeneration.current++;setShowAssignDialog(false);setAssignmentLoading(false);
+  };
   const handleAssignProperty = async () => {
-    if (!selectedEmployee || !selectedPropertyId) return;
+    if (!selectedEmployee||assignmentLoading||assignmentLock.current||!selectedPropertyIds.length) return;
+    assignmentLock.current=true;setAssignmentSaving(true);setAssignmentError('');
     try {
       await apiRequest<number[], unknown>({
         path: `/api/employees/${selectedEmployee.id}/properties`,
         method: 'PATCH',
-        body: [Number(selectedPropertyId)],
+        body: selectedPropertyIds,
+        retry:false,
       });
       await queryClient.invalidateQueries({ queryKey: ['employees'] });
-      toast.success('Employee property assignment saved');
-      setShowAssignDialog(false);
-      setSelectedEmployee(null);
-      setSelectedPropertyId('');
+      toast.success('Employee property assignments saved');
+      setShowAssignDialog(false);setSelectedEmployee(null);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Property assignment failed');
-    }
+      setAssignmentError(error instanceof Error?error.message:'Property assignment failed');
+    } finally {assignmentLock.current=false;setAssignmentSaving(false);}
   };
 
   const handleRemove = async (employee: Employee) => {
@@ -457,7 +481,7 @@ export function EmployeeManagement() {
                     <TableRow>
                       <TableHead>Employee</TableHead>
                       <TableHead>Contact</TableHead>
-                      <TableHead>Assigned Property</TableHead>
+                      <TableHead>Assigned properties</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
@@ -485,11 +509,10 @@ export function EmployeeManagement() {
                           )}
                         </TableCell>
                         <TableCell>
-                          {employee.assignedPropertyName ? (
-                            <span className="flex items-center gap-1">
-                              <Building2 className="h-4 w-4 text-muted-foreground" />
-                              {employee.assignedPropertyName}
-                            </span>
+                          {(employee.assignedPropertyNames??(employee.assignedPropertyName?[employee.assignedPropertyName]:[])).length>0 ? (
+                            <div className="flex flex-wrap gap-1.5">
+                              {(employee.assignedPropertyNames??[employee.assignedPropertyName!]).map((name,index)=><Badge key={index} variant="outline" className="max-w-full gap-1 whitespace-normal break-words"><Building2 className="h-3.5 w-3.5 shrink-0"/>{name}</Badge>)}
+                            </div>
                           ) : (
                             <span className="text-muted-foreground text-sm">Not assigned</span>
                           )}
@@ -510,13 +533,10 @@ export function EmployeeManagement() {
                                 <Users className="h-4 w-4 mr-2" />
                                 View Details
                               </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => {
-                                setSelectedEmployee(employee);
-                                setShowAssignDialog(true);
-                              }}>
+                              {canInvite&&<DropdownMenuItem onClick={()=>void openAssignment(employee)}>
                                 <Building2 className="h-4 w-4 mr-2" />
-                                Assign Property
-                              </DropdownMenuItem>
+                                Assign properties
+                              </DropdownMenuItem>}
                               {employeeAccessEnabled&&canInvite&&<DropdownMenuItem onClick={()=>setAccessEmployeeId(Number(employee.id))}>Categories &amp; permissions</DropdownMenuItem>}
                               <DropdownMenuSeparator />
                               {employee.status === 'active' ? (
@@ -732,39 +752,32 @@ export function EmployeeManagement() {
       />}
 
       {employeeAccessEnabled&&<EmployeeAccessEditor employeeId={accessEmployeeId} onClose={()=>setAccessEmployeeId(null)}/>}
-      {/* Assign Property Dialog */}
-      <Dialog open={showAssignDialog} onOpenChange={setShowAssignDialog}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Assign to Property</DialogTitle>
-            <DialogDescription>
-              Select a property to assign {selectedEmployee?.firstName} {selectedEmployee?.lastName} to.
-            </DialogDescription>
+      {/* Multi-property assignment */}
+      <Dialog open={showAssignDialog} onOpenChange={open=>{if(!open)closeAssignment();}}>
+        <DialogContent className="flex w-[calc(100%-1rem)] max-w-xl max-h-[calc(100dvh-1rem)] min-h-0 flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-h-[calc(100dvh-2rem)]">
+          <DialogHeader className="shrink-0 border-b p-4 pr-12 sm:p-6 sm:pr-12">
+            <DialogTitle>Assign properties</DialogTitle>
+            <DialogDescription>Choose all properties {selectedEmployee?.firstName} {selectedEmployee?.lastName} is authorized to manage.</DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label>Select Property</Label>
-              <Select value={selectedPropertyId} onValueChange={setSelectedPropertyId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Choose a property" />
-                </SelectTrigger>
-                <SelectContent>
-                  {properties.map((property) => (
-                    <SelectItem key={property.id} value={property.id}>
-                      {property.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 sm:p-6">
+            <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"/><Input aria-label="Search properties" placeholder="Search properties..." value={assignmentSearch} onChange={e=>setAssignmentSearch(e.target.value)} className="pl-9" disabled={assignmentLoading||assignmentSaving}/></div>
+            <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-medium">{selectedPropertyIds.length} selected</span><div className="flex gap-1"><Button type="button" size="sm" variant="ghost" disabled={assignmentLoading||assignmentSaving||!assignmentChoices.length} onClick={()=>setSelectedPropertyIds(assignmentChoices.map(p=>p.id))}>Select all</Button><Button type="button" size="sm" variant="ghost" disabled={assignmentLoading||assignmentSaving||!selectedPropertyIds.length} onClick={()=>setSelectedPropertyIds([])}>Clear</Button></div></div>
+            {assignmentLoading&&<p role="status" className="text-sm text-muted-foreground">Loading authorized properties...</p>}
+            {assignmentError&&<div role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{assignmentError}{!assignmentChoices.length&&selectedEmployee&&<Button size="sm" variant="outline" className="ml-2" onClick={()=>void openAssignment(selectedEmployee)}>Retry</Button>}</div>}
+            {!assignmentLoading&&!assignmentError&&!visibleAssignmentChoices.length&&<p className="rounded-lg border p-4 text-sm text-muted-foreground">No matching authorized properties.</p>}
+            <fieldset className="space-y-2" aria-label="Assigned properties" disabled={assignmentLoading||assignmentSaving}>
+              {visibleAssignmentChoices.map(p=><label key={p.id} className={`flex min-w-0 cursor-pointer items-center gap-3 rounded-xl border p-3 ${selectedPropertyIds.includes(p.id)?'border-primary/60 bg-primary/5':'hover:bg-muted/50'}`}>
+                <input type="checkbox" className="h-4 w-4 shrink-0 accent-primary" checked={selectedPropertyIds.includes(p.id)} onChange={e=>setSelectedPropertyIds(old=>e.target.checked?[...new Set([...old,p.id])]:old.filter(id=>id!==p.id))}/>
+                <Building2 className="h-[18px] w-[18px] shrink-0 text-muted-foreground" aria-hidden="true"/>
+                <span className="min-w-0 break-words text-sm font-medium">{p.name}</span>
+              </label>)}
+            </fieldset>
+            {!selectedPropertyIds.length&&!assignmentLoading&&assignmentChoices.length>0&&<p className="text-xs text-muted-foreground">Select at least one property to keep the employee within an authorized scope.</p>}
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowAssignDialog(false)}>
-              Cancel
-            </Button>
-            <Button onClick={handleAssignProperty} disabled={!selectedPropertyId}>
-              Assign
-            </Button>
+          <DialogFooter className="shrink-0 flex-row flex-wrap items-center justify-end gap-2 border-t p-3 sm:px-6 sm:space-x-0">
+            <span className="mr-auto text-xs text-muted-foreground">{selectedPropertyIds.length} assigned properties</span>
+            <Button variant="outline" disabled={assignmentSaving} onClick={closeAssignment}>Cancel</Button>
+            <Button onClick={()=>void handleAssignProperty()} disabled={assignmentLoading||assignmentSaving||!selectedPropertyIds.length||!assignmentChoices.length}>{assignmentSaving?'Saving...':'Save assignments'}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -802,7 +815,7 @@ export function EmployeeManagement() {
                 )}
                 <div className="flex items-center gap-2 text-sm">
                   <Building2 className="h-4 w-4 text-muted-foreground" />
-                  {selectedEmployee.assignedPropertyName || 'No property assigned'}
+                  {(selectedEmployee.assignedPropertyNames??(selectedEmployee.assignedPropertyName?[selectedEmployee.assignedPropertyName]:[])).join(', ') || 'No property assigned'}
                 </div>
                 <div className="flex items-center gap-2 text-sm">
                   <Clock className="h-4 w-4 text-muted-foreground" />
