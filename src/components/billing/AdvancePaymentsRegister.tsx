@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Download, Eye, Loader2, RefreshCw, Search } from 'lucide-react';
+import { Download, Eye, Loader2, RefreshCw, Search, SlidersHorizontal, CreditCard } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 
@@ -37,6 +37,8 @@ export function AdvancePaymentsRegister() {
   const [searchText, setSearchText] = useState('');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('ALL');
+  const [filtersOpen,setFiltersOpen] = useState(false);
+  const activeFilters=Number(status!=='ALL')+Number(!!from)+Number(!!to);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [page, setPage] = useState(0);
@@ -112,117 +114,97 @@ export function AdvancePaymentsRegister() {
     } finally {setExporting(false);}
   }
 
-  return <div className="space-y-4">
+  return <div className="min-w-0 space-y-4">
     <div>
-      <h2 className="text-xl font-semibold">Advance Payments & Tenant Credits</h2>
+      <h2 className="text-xl font-semibold">Advance payments</h2>
       <p className="text-sm text-muted-foreground">
         {user?.role === 'super_admin'
-          ? 'Track all tenant prepayments, including unassigned credits requiring reconciliation.'
-          : 'Track confirmed, pending and failed prepayments for your properties.'}
+          ? 'Tenant prepayments and credits requiring reconciliation.'
+          : 'Track tenant prepayments and available credits.'}
       </p>
     </div>
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className="grid grid-cols-2 overflow-hidden rounded-xl border bg-card divide-x divide-y sm:grid-cols-4 sm:divide-y-0">
       {([
         ['Confirmed funds', summary?.totalReceived],
         ['Available credit',summary?.unallocated],
         ['Applied to invoices',summary?.allocated],
         ['Pending requests',summary?.pending],
-      ] as const).map(([name,value]) => <Card key={name}>
-        <CardContent className="p-4">
+      ] as const).map(([name,value]) => <div key={name} className="min-w-0 p-3 sm:p-4">
           <p className="text-xs text-muted-foreground">{name}</p>
-          <p className="mt-1 text-lg font-semibold">
+          <p className="mt-1 break-words text-base font-semibold tabular-nums sm:text-lg">
             {name === 'Pending requests' ? String(value??'—') : value == null?'—':cash(value)}
           </p>
-        </CardContent>
-      </Card>)}
+      </div>)}
     </div>
     {user?.role === 'super_admin' && summary && summary.unassigned > 0 &&
       <p role="status" className="rounded-md border p-3 text-sm">
         {summary.unassigned} unassigned payment record(s) need review. Unassigned credit
         is never allocated across landlords automatically.
       </p>}
-    <Card><CardContent className="space-y-3 p-4">
-      <form onSubmit={e=>{e.preventDefault();setPage(0);setSearch(searchText.trim());}}
-        className="flex flex-wrap items-end gap-2">
-        <label className="min-w-[180px] flex-1 space-y-1 text-sm">
-          Search tenant or M-Pesa receipt
-          <div className="relative">
-            <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground"/>
-            <Input className="pl-8" value={searchText}
-              onChange={e=>setSearchText(e.target.value)}
-              placeholder="Tenant name or receipt"/>
+    <section aria-label="Advance payment register" className="min-w-0 space-y-3 rounded-xl border bg-card p-3 sm:p-4">
+      <form onSubmit={e=>{e.preventDefault();setPage(0);setSearch(searchText.trim());}} className="flex min-w-0 flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-1 basis-full gap-2 sm:basis-56">
+          <div className="relative min-w-0 flex-1">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"/>
+            <Input aria-label="Search tenant or M-Pesa receipt" className="pl-9" value={searchText}
+              onChange={e=>setSearchText(e.target.value)} placeholder="Tenant name or receipt"/>
           </div>
-        </label>
-        <label className="min-w-[120px] space-y-1 text-sm">Status
-          <Select value={status} onValueChange={v=>{setStatus(v);setPage(0);}}>
-            <SelectTrigger><SelectValue/></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All statuses</SelectItem>
-              <SelectItem value="SUCCESS">Confirmed</SelectItem>
-              <SelectItem value="PENDING">Pending</SelectItem>
-              <SelectItem value="FAILED">Failed</SelectItem>
-            </SelectContent>
-          </Select>
-        </label>
-        <label className="space-y-1 text-sm">From
-          <Input type="date" value={from} onChange={e=>{setFrom(e.target.value);setPage(0);}}/>
-        </label>
-        <label className="space-y-1 text-sm">To
-          <Input type="date" value={to} onChange={e=>{setTo(e.target.value);setPage(0);}}/>
-        </label>
-        <Button type="submit" variant="secondary">Search</Button>
-      </form>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">
-          {data ? `${data.totalElements} visible payment(s)` : 'Loading payments'}
-        </p>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={()=>void load()} disabled={loading}>
-            <RefreshCw className={`mr-2 h-4 w-4 ${loading?'animate-spin':''}`}/> Refresh
+          <Button type="submit" variant="secondary" className="shrink-0">Search</Button>
+        </div>
+        <Button type="button" variant={activeFilters?'secondary':'outline'} aria-expanded={filtersOpen} aria-controls="advance-filters" onClick={()=>setFiltersOpen(v=>!v)}>
+          <SlidersHorizontal className="h-4 w-4"/> Filters{activeFilters?' ('+activeFilters+')':''}
+        </Button>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <Button type="button" variant="ghost" size="icon" aria-label="Refresh payments" title="Refresh payments" onClick={()=>void load()} disabled={loading}>
+            <RefreshCw className={`h-4 w-4 ${loading?'animate-spin':''}`}/>
           </Button>
-          <Button variant="outline" size="sm" onClick={()=>void download()} disabled={exporting||loading}>
-            {exporting?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Download className="mr-2 h-4 w-4"/>}
-            Export CSV
+          <Button type="button" variant="outline" size="sm" onClick={()=>void download()} disabled={exporting||loading}>
+            {exporting?<Loader2 className="h-4 w-4 animate-spin"/>:<Download className="h-4 w-4"/>} Export CSV
           </Button>
         </div>
-      </div>
+      </form>
+      {filtersOpen&&<div id="advance-filters" className="grid gap-3 rounded-lg border bg-muted/20 p-3 sm:grid-cols-3">
+        <div className="min-w-0 space-y-1"><label htmlFor="advance-status" className="text-xs font-medium">Status</label>
+          <Select value={status} onValueChange={v=>{setStatus(v);setPage(0);}}>
+            <SelectTrigger id="advance-status"><SelectValue/></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">All statuses</SelectItem><SelectItem value="SUCCESS">Confirmed</SelectItem>
+              <SelectItem value="PENDING">Pending</SelectItem><SelectItem value="FAILED">Failed</SelectItem>
+            </SelectContent>
+          </Select></div>
+        <div className="min-w-0 space-y-1"><label htmlFor="advance-from" className="text-xs font-medium">From</label><Input id="advance-from" type="date" value={from} onChange={e=>{setFrom(e.target.value);setPage(0);}}/></div>
+        <div className="min-w-0 space-y-1"><label htmlFor="advance-to" className="text-xs font-medium">To</label><Input id="advance-to" type="date" value={to} onChange={e=>{setTo(e.target.value);setPage(0);}}/></div>
+        <div className="sm:col-span-3 flex justify-end"><Button type="button" size="sm" variant="ghost" onClick={()=>{setStatus('ALL');setFrom('');setTo('');setPage(0);}}>Clear filters</Button></div>
+      </div>}
+      <p role="status" className="text-xs text-muted-foreground">{loading?'Loading payments…':error?'Unable to load payments':data?data.totalElements+' payment'+(data.totalElements===1?'':'s'):'No results available'}{activeFilters>0?' · '+activeFilters+' active filter'+(activeFilters===1?'':'s'):''}</p>
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
-      <div className="overflow-x-auto rounded-md border">
-        <table className="w-full min-w-[950px] text-sm">
-          <thead className="bg-muted/40">
-            <tr>{['Date','Tenant','Property','M-Pesa receipt','Received','Allocated','Available','Status','Details']
-                .map(h=><th key={h} className="p-3 text-left font-medium">{h}</th>)}</tr>
-          </thead>
-          <tbody>{(data?.content??[]).map(row=><tr className="border-t" key={row.id}>
-            <td className="whitespace-nowrap p-3">{date(row.settledAt||row.createdAt)}</td>
-            <td className="p-3">{row.tenantName}<p className="text-xs text-muted-foreground">#{row.tenantId}</p></td>
-            <td className="p-3">{row.propertyName}</td>
-            <td className="p-3 font-mono text-xs">{row.receipt||'Awaiting confirmation'}</td>
-            <td className="whitespace-nowrap p-3">{cash(row.settledAmount)}</td>
-            <td className="whitespace-nowrap p-3">{cash(row.allocatedAmount)}</td>
-            <td className="whitespace-nowrap p-3">{cash(row.remainingAmount)}</td>
-            <td className="p-3"><Badge variant={row.status==='FAILED'?'destructive':'secondary'}>
-              {badge(row.status)}</Badge></td>
-            <td className="p-3">
-              <Button variant="ghost" size="sm" onClick={()=>setSelected(row.id)}>
-                <Eye className="mr-1 h-4 w-4"/> View
-              </Button>
-            </td>
+      {!loading&&!error&&data?.content.length===0?<div className="flex flex-col items-center gap-2 rounded-lg border border-dashed px-4 py-10 text-center">
+        <CreditCard className="h-8 w-8 text-muted-foreground"/><p className="font-medium">No advance payments</p><p className="text-sm text-muted-foreground">{search||activeFilters?'Try clearing your search or filters.':'Tenant prepayments will appear here once recorded.'}</p>
+      </div>:<>
+      {data&&data.content.length>0&&<><div className="hidden min-w-0 overflow-x-auto rounded-lg border xl:block">
+        <table className="w-full text-sm">
+          <thead className="bg-muted/40"><tr>{['Date / receipt','Tenant / property','Received','Allocated','Available','Status',''].map((h,i)=><th key={i} scope="col" className="px-3 py-2.5 text-left text-xs font-medium">{h}</th>)}</tr></thead>
+          <tbody>{data.content.map(row=><tr className="border-t" key={row.id}>
+            <td className="p-3"><p>{date(row.settledAt||row.createdAt)}</p><p className="break-all text-xs text-muted-foreground">{row.receipt||'Awaiting confirmation'}</p></td>
+            <td className="p-3"><p className="font-medium">{row.tenantName}</p><p className="text-xs text-muted-foreground">{row.propertyName} · #{row.tenantId}</p></td>
+            <td className="p-3 tabular-nums">{cash(row.settledAmount)}</td><td className="p-3 tabular-nums">{cash(row.allocatedAmount)}</td><td className="p-3 font-medium tabular-nums">{cash(row.remainingAmount)}</td>
+            <td className="p-3"><Badge variant={row.status==='FAILED'?'destructive':'secondary'}>{badge(row.status)}</Badge></td>
+            <td className="p-2"><Button variant="ghost" size="icon" aria-label={'View payment for '+row.tenantName} title="View payment" onClick={()=>setSelected(row.id)}><Eye className="h-4 w-4"/></Button></td>
           </tr>)}</tbody>
         </table>
-        {!loading && data?.content.length===0 && <p className="p-4 text-sm text-muted-foreground">
-          No advance payments match these filters.
-        </p>}
       </div>
-      <div className="flex items-center justify-end gap-3">
-        <span className="text-sm text-muted-foreground">Page {page+1} of {Math.max(1,data?.totalPages||1)}</span>
-        <Button variant="outline" size="sm" disabled={loading||page===0}
-          onClick={()=>setPage(x=>x-1)}>Previous</Button>
-        <Button variant="outline" size="sm"
-          disabled={loading||!data||page+1>=data.totalPages}
-          onClick={()=>setPage(x=>x+1)}>Next</Button>
-      </div>
-    </CardContent></Card>
+      <div className="grid gap-2 xl:hidden">{data.content.map(row=><div key={row.id} className="min-w-0 space-y-3 rounded-lg border p-3">
+        <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0"><p className="break-words font-medium">{row.tenantName}</p><p className="break-words text-xs text-muted-foreground">{row.propertyName} · #{row.tenantId}</p></div><Badge variant={row.status==='FAILED'?'destructive':'secondary'}>{badge(row.status)}</Badge></div>
+        <div className="grid grid-cols-3 gap-2 text-xs">{[['Received',row.settledAmount],['Allocated',row.allocatedAmount],['Available',row.remainingAmount]].map(([label,value])=><div key={label} className="min-w-0"><p className="text-muted-foreground">{label}</p><p className="break-words font-medium tabular-nums">{cash(Number(value))}</p></div>)}</div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2"><div className="min-w-0 flex-1 break-words text-xs text-muted-foreground">{date(row.settledAt||row.createdAt)}<br/>{row.receipt||'Awaiting confirmation'}</div><Button variant="outline" size="sm" onClick={()=>setSelected(row.id)}><Eye className="h-4 w-4"/> View</Button></div>
+      </div>)}</div></>}
+      </>}
+      {data&&data.totalPages>1&&<div className="flex flex-wrap items-center justify-end gap-2">
+        <span className="text-xs text-muted-foreground">Page {page+1} of {data.totalPages}</span>
+        <Button variant="outline" size="sm" disabled={loading||page===0} onClick={()=>setPage(x=>x-1)}>Previous</Button>
+        <Button variant="outline" size="sm" disabled={loading||page+1>=data.totalPages} onClick={()=>setPage(x=>x+1)}>Next</Button>
+      </div>}
+    </section>
     <Dialog open={selected!=null} onOpenChange={open=>{if(!open)setSelected(null);}}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
