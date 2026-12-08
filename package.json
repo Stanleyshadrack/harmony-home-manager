@@ -4,10 +4,24 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "next dev -H 0.0.0.0",
+    "dev": "next dev --hostname 0.0.0.0",
+    "dev:lan": "next dev --hostname 0.0.0.0",
     "build": "next build",
-    "start": "next start -H 0.0.0.0",
-    "lint": "next lint"
+    "start": "next start --hostname 0.0.0.0",
+    "lint": "next lint",
+    "check:dialogs": "node scripts/check-no-native-dialogs.mjs",
+    "test:remember-me": "node --test scripts/test-remember-me.mjs",
+    "test:meter-import-feedback": "node --test scripts/test-meter-import-feedback.mjs",
+    "test:unit-meter-availability": "node --test scripts/test-unit-meter-availability.mjs",
+    "test:subscription-capacity": "node --test scripts/test-subscription-capacity.mjs",
+    "test:admin-capacity": "node --test scripts/test-admin-capacity.mjs",
+    "prebuild": "npm run check:dialogs && npm run test:remember-me && npm run test:meter-import-feedback && npm run test:unit-meter-availability && npm run test:subscription-capacity && npm run test:admin-capacity && npm run test:subscription-admin-feedback && npm run test:sidebar-layout && npm run test:unit-floor-labels && npm run test:bulk-unit-policy && npm run test:session-lock",
+    "test:subscription-admin-feedback": "node --test scripts/test-subscription-admin-feedback.mjs",
+    "test:sidebar-layout": "node --test scripts/test-sidebar-layout.mjs",
+    "test:unit-floor-labels": "node --test scripts/test-unit-floor-labels.mjs",
+    "test:bulk-unit-policy": "node --test scripts/test-bulk-unit-policy.mjs",
+    "test:session-lock": "node --test scripts/test-session-lock.mjs",
+    "test:responsive-auth": "node scripts/test-responsive-auth.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -54,7 +68,18 @@
     "sonner": "^1.7.4",
     "tailwind-merge": "^2.6.0",
     "tailwindcss-animate": "^1.0.7",
-    "zod": "^3.25.76"
+    "zod": "^3.25.76",
+    "@radix-ui/react-aspect-ratio": "^1.1.8",
+    "@radix-ui/react-context-menu": "^2.2.16",
+    "@radix-ui/react-menubar": "^1.1.16",
+    "@radix-ui/react-navigation-menu": "^1.2.14",
+    "@radix-ui/react-toggle": "^1.1.9",
+    "@radix-ui/react-toggle-group": "^1.1.10",
+    "react-day-picker": "^8.10.1",
+    "embla-carousel-react": "^8.6.0",
+    "cmdk": "^1.1.1",
+    "vaul": "^1.1.2",
+    "react-resizable-panels": "^2.1.9"
   },
   "devDependencies": {
     "@types/node": "^22.16.5",

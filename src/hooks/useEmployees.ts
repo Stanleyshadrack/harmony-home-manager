@@ -6,6 +6,8 @@ export interface Employee {
   firstName: string;
   lastName: string;
   phone?: string;
+  assignedPropertyIds?: string[];
+  assignedPropertyNames?: string[];
   assignedPropertyId?: string;
   assignedPropertyName?: string;
   status: 'active' | 'inactive' | 'pending';

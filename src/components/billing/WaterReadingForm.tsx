@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useUnits } from "@/hooks/useProperties"
-import { useWaterData } from '@/hooks/useWaterData'
+import { useMeters } from '@/hooks/useMeters'
 import {
   Form,
   FormControl,
@@ -38,17 +38,19 @@ const waterReadingSchema = z.object({
 
 
 interface WaterReadingFormProps {
-  onSubmit: (data: WaterReadingFormData) => void
+  onSubmit: (data: WaterReadingFormData) => void | Promise<void>
+  allowedUnitIds?: number[]
   onCancel: () => void
   isLoading?: boolean
 }
 
 
-export function WaterReadingForm({ onSubmit, onCancel, isLoading }: WaterReadingFormProps) {
+export function WaterReadingForm({ onSubmit, onCancel, isLoading, allowedUnitIds }: WaterReadingFormProps) {
 
   const { t } = useTranslation()
   const { units, isLoading: unitsLoading } = useUnits()
-  const { getLastReadingForUnit } = useWaterData()
+  const selectableUnits = allowedUnitIds ? units.filter(u => allowedUnitIds.includes(Number(u.id))) : units
+  const { meters, loading: metersLoading } = useMeters()
   const [lastReadingDate, setLastReadingDate] = useState<string | null>(null)
 
 
@@ -62,17 +64,13 @@ export function WaterReadingForm({ onSubmit, onCancel, isLoading }: WaterReading
       currentReading: 0,
       ratePerUnit: 1,
       readingDate: new Date().toISOString().split('T')[0],
-      billingPeriod: new Date().toLocaleDateString('en-US', {
-        month: 'long',
-        year: 'numeric',
-      }),
+      billingPeriod: new Date().toISOString().slice(0,7),
     },
   })
 
 
-  const selectedUnitId = form.watch('unitId')
-  const unit = units.find((u) => Number(u.id) === selectedUnitId)
 
+  const selectedUnit = selectableUnits.find(u => Number(u.id) === Number(form.watch('unitId')))
   const previousReading = form.watch('previousReading')
   const currentReading = form.watch('currentReading')
   const ratePerUnit = form.watch('ratePerUnit')
@@ -83,44 +81,26 @@ export function WaterReadingForm({ onSubmit, onCancel, isLoading }: WaterReading
 
 
 
-const handleUnitChange = async (unitId: number) => {
-
-  const unit = units.find((u) => Number(u.id) === unitId)
-
-  if (!unit) return
-
-  // Autofill meter id
-  form.setValue("meterId", unit.meterId || "")
-setMeterName(unit.meterName || "")
-
-
-  console.log("Selected Unit:", unit)
-  // 1️⃣ First use meter last reading
-  if (unit.lastReading !== undefined && unit.lastReading !== null) {
-    form.setValue("previousReading", unit.lastReading)
-    
-    return
-
-     
-  }
-
-
-  // 2️⃣ fallback → water readings API
-  const lastReading = await getLastReadingForUnit(unitId)
-  console.log("Last Reading:", lastReading)
-
-  if (lastReading) {
-    form.setValue("previousReading", lastReading.currentReading)
-  setLastReadingDate(lastReading.readingDate)
-  } else {
-    form.setValue("previousReading", 0)
-  }
+const handleUnitChange = (unitId: number) => {
+  const selectedMeter = meters.find(m => Number(m.unitId) === unitId && m.status === 'ACTIVE')
+  setLastReadingDate(selectedMeter?.lastReadingDate || null)
+  form.setValue("meterId", selectedMeter?.id != null ? String(selectedMeter.id) : "")
+  setMeterName(selectedMeter?.meterName || "")
+  form.setValue("previousReading", Number(selectedMeter?.lastReading ?? 0))
+  form.setValue("currentReading", Number(selectedMeter?.lastReading ?? 0))
 }
 
 
-
-  const handleSubmit = (data: WaterReadingFormData) => {
-    onSubmit(data)
+  const handleSubmit = async (data: WaterReadingFormData) => {
+    if (!data.meterId) {
+      form.setError('meterId', { message: 'Selected unit has no active assigned meter' })
+      return
+    }
+    if (data.currentReading < data.previousReading) {
+      form.setError('currentReading', { message: 'Current reading cannot be below the meter baseline' })
+      return
+    }
+    await onSubmit(data)
   }
 
 
@@ -150,20 +130,20 @@ setMeterName(unit.meterName || "")
                 <FormControl>
                   <SelectTrigger>
                     <SelectValue
-                      placeholder={unitsLoading ? "Loading units..." : "Select unit"}
+                      placeholder={unitsLoading || metersLoading ? "Loading units and meters..." : "Select unit"}
                     />
                   </SelectTrigger>
                 </FormControl>
 
                 <SelectContent>
-                  {units.map((unit) => (
+                  {selectableUnits.map((unit) => (
                     <SelectItem
   key={unit.id}
   value={String(unit.id)}
-  disabled={!unit.meterName}
+  disabled={!meters.some(m => Number(m.unitId) === Number(unit.id) && m.status === 'ACTIVE')}
 >
-  {unit.unitNumber}
-  {!unit.meterName && " (No meter)"}
+  {unit.unitNumber}{unit.status === 'vacant' ? ' — Vacant' : ''}
+  {!meters.some(m => Number(m.unitId) === Number(unit.id) && m.status === "ACTIVE") && " (No active meter)"}
 </SelectItem>
 
                   ))}
@@ -176,6 +156,13 @@ setMeterName(unit.meterName || "")
           )}
         />
 
+
+        {selectedUnit?.status === 'vacant' && (
+          <div role="status" className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm text-foreground">
+            <strong>Vacant unit:</strong> Record the meter normally to preserve consumption history.
+            Water used while the unit is vacant must be reviewed separately and must not be charged to a future tenant.
+          </div>
+        )}
 
         {/* METER ID (AUTOFILLED) */}
         <FormField
@@ -276,7 +263,7 @@ setMeterName(unit.meterName || "")
           render={({ field }) => (
             <FormItem>
 
-              <FormLabel>Rate per Unit ($)</FormLabel>
+              <FormLabel>Rate per Unit (KES)</FormLabel>
 
               <FormControl>
                 <Input
@@ -310,7 +297,11 @@ setMeterName(unit.meterName || "")
               <FormItem>
                 <FormLabel>Reading Date</FormLabel>
                 <FormControl>
-                  <Input type="date" {...field} />
+                  <Input type="date" {...field}
+                    onChange={e => {
+                      field.onChange(e.target.value)
+                      form.setValue('billingPeriod', e.target.value.slice(0,7))
+                    }} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -327,7 +318,8 @@ setMeterName(unit.meterName || "")
                 <FormLabel>Billing Period</FormLabel>
 
                 <FormControl>
-                  <Input {...field} />
+                  <Input {...field} readOnly className="bg-muted"
+                    value={form.watch('readingDate')?.slice(0,7) || ''} />
                 </FormControl>
 
                 <FormMessage />
@@ -344,7 +336,7 @@ setMeterName(unit.meterName || "")
           <div className="bg-info/10 border border-info/20 rounded-lg p-4">
 
             <p className="text-sm font-medium text-info mb-2">
-              Bill Preview
+              Estimated Consumption Cost
             </p>
 
             <div className="grid grid-cols-2 gap-2 text-sm">
@@ -360,10 +352,10 @@ setMeterName(unit.meterName || "")
 
               <div className="flex justify-between">
                 <span className="text-muted-foreground">
-                  Estimated Bill:
+                  Estimated Cost:
                 </span>
                 <span className="font-semibold">
-                  ${estimatedBill.toFixed(2)}
+                  KES {estimatedBill.toFixed(2)}
                 </span>
               </div>
 
@@ -384,7 +376,7 @@ setMeterName(unit.meterName || "")
           </Button>
 
           <Button type="submit" disabled={isLoading}>
-            {isLoading ? t('common.loading') : 'Generate Water Bill'}
+            {isLoading ? t('common.loading') : allowedUnitIds ? 'Submit Reading for Approval' : 'Save Water Reading'}
           </Button>
 
         </div>

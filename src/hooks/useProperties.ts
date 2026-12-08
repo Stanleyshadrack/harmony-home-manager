@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { PropertyApi } from '@/api/service/add.apartments.service.api';
 import { Property, PropertyFormData, Unit, UnitFormData } from '@/types/property';
@@ -24,10 +25,16 @@ const mapApiProperty = (p: any): Property => ({
   postalCode: safe(p.postalCode),
   propertyType: p.propertyType?.toLowerCase() ?? 'apartment',
   totalUnits: p.totalUnits ?? 0,
+  unitCapacity: p.unitCapacity ?? null,
+  registeredUnits: p.registeredUnits,
+  remainingUnits: p.remainingUnits ?? null,
   occupiedUnits: p.occupiedUnits ?? 0,
   amenities: p.amenities ?? [],
   photos: [],
+  companyId: p.companyId ?? null,
+  companyName: p.companyName ?? null,
   landlordId: String(p.landlordId ?? ''),
+  landlordIds: Array.isArray(p.landlordIds) ? p.landlordIds.map(Number) : [],
   createdAt: p.createdAt,
   updatedAt: p.updatedAt,
 });
@@ -35,12 +42,14 @@ const mapApiProperty = (p: any): Property => ({
 
 export function useProperties() {
   const queryClient = useQueryClient();
+  const { user, isLoading: authLoading } = useAuth();
 
   /* =========================
      FETCH PROPERTIES
   ========================= */
   const propertiesQuery = useQuery({
-    queryKey: ['properties'],
+    queryKey: ['properties', user?.id],
+    enabled: !authLoading && !!user,
     queryFn: PropertyApi.fetchAll,
     select: (data) => data.map(mapApiProperty),
     retry: false,
@@ -67,6 +76,7 @@ export function useProperties() {
 
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['properties'] });
+      queryClient.invalidateQueries({queryKey:['subscription-capacity']});
 
       toast({
         title: 'Success',
@@ -92,6 +102,7 @@ export function useProperties() {
 
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['properties'] });
+      queryClient.invalidateQueries({queryKey:['subscription-capacity']});
 
       toast({
         title: 'Success',
@@ -116,6 +127,7 @@ export function useProperties() {
 
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['properties'] });
+      queryClient.invalidateQueries({queryKey:['subscription-capacity']});
 
       toast({
         title: 'Success',
@@ -146,6 +158,7 @@ export function useProperties() {
 
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['properties'] });
+      queryClient.invalidateQueries({queryKey:['subscription-capacity']});
 
       toast({
         title: 'Success',
@@ -166,11 +179,12 @@ export function useProperties() {
      UNASSIGN LANDLORD
   ========================= */
   const unassignLandlordMutation = useMutation({
-    mutationFn: (propertyId: number) =>
-      PropertyApi.unassignLandlord(propertyId),
+    mutationFn: ({ propertyId, landlordId }: { propertyId: number; landlordId: number }) =>
+      PropertyApi.unassignLandlord(propertyId, landlordId),
 
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['properties'] });
+      queryClient.invalidateQueries({queryKey:['subscription-capacity']});
 
       toast({
         title: 'Success',
@@ -190,6 +204,7 @@ export function useProperties() {
   return {
     properties: propertiesQuery.data ?? [],
     isLoading: propertiesQuery.isLoading,
+    loadError: propertiesQuery.isError ? (propertiesQuery.error instanceof Error ? propertiesQuery.error.message : 'Unable to load properties') : null,
 
     /* CRUD */
     addProperty: createMutation.mutateAsync,
@@ -203,8 +218,8 @@ export function useProperties() {
     assignLandlord: (propertyId: number, landlordId: number) =>
       assignLandlordMutation.mutateAsync({ propertyId, landlordId }),
 
-    unassignLandlord: (propertyId: number) =>
-      unassignLandlordMutation.mutateAsync(propertyId),
+    unassignLandlord: (propertyId: number, landlordId: number) =>
+      unassignLandlordMutation.mutateAsync({ propertyId, landlordId }),
   };
 }
 
@@ -218,6 +233,7 @@ export function mapUnitFromApi(api: PropertyUnitApiResponse): Unit {
 
     unitNumber: api.unitNumber,
     unitType: api.unitType.toLowerCase() as Unit["unitType"],
+    customUnitType: api.customUnitType ?? null,
 
 
     bedrooms: api.bedrooms,
@@ -227,6 +243,7 @@ export function mapUnitFromApi(api: PropertyUnitApiResponse): Unit {
     deposit: api.deposit,
 
     squareFeet: api.squareFeet ?? 0,
+    unitFloor: api.unitFloor ?? null,
 
     status: api.status.toLowerCase() as Unit["status"],
 
@@ -245,78 +262,59 @@ export function mapUnitFromApi(api: PropertyUnitApiResponse): Unit {
    🔒 KEEP useUnits EXACTLY AS YOU HAVE IT
 ====================================================== */
 
+const EMPTY_UNITS:Unit[]=[];
 export function useUnits() {
-  const [units, setUnits] = useState<Unit[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-
-  /* =========================
-     📄 FETCH ALL UNITS
-  ========================= */
-  useEffect(() => {
-    setIsLoading(true);
-
-    PropertyUnitsApi.fetchAll()
-      .then((res) => setUnits(res.map(mapUnitFromApi)))
-      .finally(() => setIsLoading(false));
-  }, []);
-
-  /* =========================
-     ➕ ADD UNIT
-  ========================= */
-  const addUnit = async (data: UnitFormData) => {
-    setIsLoading(true);
-    try {
-      const apiUnit = await PropertyUnitsApi.create(
-        mapUnitFormToApi(data)
-      );
-      const unit = mapUnitFromApi(apiUnit);
-      setUnits((prev) => [...prev, unit]);
+  const queryClient=useQueryClient();
+  const {user,isLoading:authLoading}=useAuth();
+  const key=['units',user?.id] as const;
+  const [saving,setSaving]=useState(false);
+  const unitsQuery=useQuery({
+    queryKey:key,
+    enabled:!authLoading&&!!user,
+    queryFn:async()=> (await PropertyUnitsApi.fetchAll()).map(mapUnitFromApi),
+    retry:false,
+    staleTime:0,
+    refetchOnMount:'always',
+  });
+  // A successful write remains successful even if a subsequent read fails.
+  // Invalidation refetches mounted consumers without a full page reload.
+  const refresh=async()=>{
+    await Promise.all([
+      queryClient.invalidateQueries({queryKey:['units',user?.id]}),
+      queryClient.invalidateQueries({queryKey:['properties',user?.id]}),
+      queryClient.invalidateQueries({queryKey:['propertyStats']}),
+      queryClient.invalidateQueries({queryKey:['unit-meter-options',user?.id]}),
+      queryClient.invalidateQueries({queryKey:['subscription-capacity']}),
+    ]);
+  };
+  const addUnit=async(data:UnitFormData)=>{
+    setSaving(true);
+    try{
+      const unit=mapUnitFromApi(await PropertyUnitsApi.create(mapUnitFormToApi(data)));
+      await queryClient.cancelQueries({queryKey:key});
+      queryClient.setQueryData<Unit[]>(key,prev=>[...(prev??[]).filter(u=>u.id!==unit.id),unit]);
+      await refresh();
       return unit;
-    } finally {
-      setIsLoading(false);
-    }
+    }finally{setSaving(false);}
   };
-
-  /* =========================
-     ✏️ UPDATE UNIT
-  ========================= */
-  const updateUnit = async (id: string, data: UnitFormData) => {
-    setIsLoading(true);
-    try {
-      const apiUnit = await PropertyUnitsApi.update(
-        id,
-        mapUnitFormToUpdateApi(data)
-      );
-      const updated = mapUnitFromApi(apiUnit);
-
-      setUnits((prev) =>
-        prev.map((u) => (u.id === id ? updated : u))
-      );
-
+  const updateUnit=async(id:string,data:UnitFormData)=>{
+    setSaving(true);
+    try{
+      const updated=mapUnitFromApi(await PropertyUnitsApi.update(id,mapUnitFormToUpdateApi(data)));
+      await queryClient.cancelQueries({queryKey:key});
+      queryClient.setQueryData<Unit[]>(key,prev=>[...(prev??[]).filter(u=>u.id!==id),updated]);
+      await refresh();
       return updated;
-    } finally {
-      setIsLoading(false);
-    }
+    }finally{setSaving(false);}
   };
-
-  /* =========================
-     🗑 DELETE UNIT
-  ========================= */
-  const deleteUnit = async (id: string) => {
-    setIsLoading(true);
-    try {
+  const deleteUnit=async(id:string)=>{
+    setSaving(true);
+    try{
       await PropertyUnitsApi.delete(id);
-      setUnits((prev) => prev.filter((u) => u.id !== id));
-    } finally {
-      setIsLoading(false);
-    }
+      await queryClient.cancelQueries({queryKey:key});
+      queryClient.setQueryData<Unit[]>(key,prev=>(prev??[]).filter(u=>u.id!==id));
+      await refresh();
+    }finally{setSaving(false);}
   };
-
-  return {
-    units,
-    isLoading,
-    addUnit,
-    updateUnit,
-    deleteUnit,
-  };
+  return {units:unitsQuery.data??EMPTY_UNITS,isLoading:authLoading||unitsQuery.isLoading||saving,loadError:unitsQuery.error instanceof Error?unitsQuery.error.message:null,addUnit,updateUnit,deleteUnit,refresh};
 }

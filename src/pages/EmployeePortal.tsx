@@ -1,4 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useEmployeeAccess } from '@/lib/employeeAccess';
+import { useLocation, Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '@/contexts/AuthContext';
+import { apiRequest } from '@/api/https';
+import { WaterWorkflowWorkspace } from '@/components/billing/WaterWorkflowWorkspace';
 import { useTranslation } from 'react-i18next';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -33,37 +39,54 @@ import {
 } from 'lucide-react';
 import { useMaintenance } from '@/hooks/useMaintenance';
 import { useUnits } from '@/hooks/useProperties';
-import { useBilling } from '@/hooks/useBilling';
 import { useToast } from '@/hooks/use-toast';
 import { MaintenanceCard } from '@/components/maintenance/MaintenanceCard';
-import { WaterReadingForm } from '@/components/billing/WaterReadingForm';
 
-// Mock current employee data
-const MOCK_EMPLOYEE = {
-  id: 'emp-1',
-  name: 'James Kamau',
-  email: 'james.kamau@property.com',
-  role: 'Maintenance Technician',
-  assignedProperties: ['1', '2'],
-};
+interface EmployeeProfile {
+  id: number;
+  firstName?: string | null;
+  lastName?: string | null;
+  fullName?: string | null;
+  jobTitle?: string | null;
+  propertyIds?: number[] | null;
+}
 
 export default function EmployeePortal() {
+  const { user } = useAuth();
+  const {query:access,allowed}=useEmployeeAccess();
+  const canWater=true,canTasks=allowed('MAINTENANCE_WORK');
+  const location = useLocation();
   const { t } = useTranslation();
   const { toast } = useToast();
-  const { requests, updateStatus, addNote } = useMaintenance();
-  const { units } = useUnits();
-  const { createWaterInvoice } = useBilling();
+  const { requests, updateStatus, loadError: maintenanceError } = useMaintenance();
+  const { units, isLoading: unitsLoading, loadError: unitsError } = useUnits();
+  const profile = useQuery({
+    queryKey: ['employee-profile', user?.id],
+    enabled: !!user?.id && user.role === 'employee',
+    queryFn: () => apiRequest<null, EmployeeProfile>({ path: '/api/employees/me', method: 'GET' }),
+    retry: 1,
+  });
+  const propertyIds = profile.data?.propertyIds ?? [];
+  const assignedUnits = units.filter(unit => propertyIds.includes(Number(unit.propertyId)));
+  // Meter usage is recorded for a unit even during vacancy. Occupancy determines
+  // tenant billing, not whether the water meter can be read.
+  const profileName = profile.data?.fullName?.trim()
+    || [profile.data?.firstName, profile.data?.lastName].filter(Boolean).join(' ')
+    || user?.email || 'Employee';
 
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTab] = useState(
+    new URLSearchParams(location.search).get('tab') === 'water' ? 'water' : 'dashboard'
+  );
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('tab') === 'water') setActiveTab('water');
+  }, [location.search]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [showWaterReadingForm, setShowWaterReadingForm] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Filter requests assigned to this employee
-  const assignedRequests = requests.filter(
-    (req) => req.assignedTo === MOCK_EMPLOYEE.id
-  );
+  // The backend already scopes maintenance to the authenticated employee's assignments.
+  const assignedRequests = canTasks ? requests : [];
+  useEffect(()=>{if((activeTab==='water'&&!canWater)||(activeTab==='tasks'&&!canTasks))setActiveTab('dashboard')},[activeTab,canWater,canTasks]);
 
   const filteredRequests = assignedRequests.filter((req) => {
     const matchesSearch =
@@ -74,7 +97,7 @@ export default function EmployeePortal() {
   });
 
   // Stats
-  const pendingTasks = assignedRequests.filter((r) => r.status === 'assigned').length;
+  const pendingTasks = assignedRequests.filter((r) => r.status === 'assigned' || r.status === 'reopened').length;
   const inProgressTasks = assignedRequests.filter((r) => r.status === 'in_progress').length;
   const completedToday = assignedRequests.filter((r) => {
     if (!r.completedDate) return false;
@@ -85,13 +108,15 @@ export default function EmployeePortal() {
   const handleStartTask = async (requestId: string) => {
     setIsLoading(true);
     try {
-      updateStatus(requestId, 'in_progress', 'Work started by technician');
+      await updateStatus(requestId, 'in_progress');
       toast({
         title: 'Task Started',
         description: 'You have started working on this task.',
       });
-    } catch {
-      toast({ title: 'Error', variant: 'destructive' });
+    } catch (error) {
+      toast({ title: 'Maintenance action failed',
+        description: error instanceof Error ? error.message : 'Please try again.',
+        variant: 'destructive' });
     } finally {
       setIsLoading(false);
     }
@@ -100,67 +125,51 @@ export default function EmployeePortal() {
   const handleCompleteTask = async (requestId: string) => {
     setIsLoading(true);
     try {
-      updateStatus(requestId, 'resolved', 'Task completed by technician');
+      await updateStatus(requestId, 'resolved');
       toast({
         title: 'Task Completed',
-        description: 'The maintenance task has been marked as completed.',
+        description: 'Work has been marked resolved. The tenant must confirm before the request closes.',
       });
-    } catch {
-      toast({ title: 'Error', variant: 'destructive' });
+    } catch (error) {
+      toast({ title: 'Maintenance action failed',
+        description: error instanceof Error ? error.message : 'Please try again.',
+        variant: 'destructive' });
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleWaterReading = async (data: any) => {
-    setIsLoading(true);
-    try {
-      const unit = units.find((u) => u.id === data.unitId);
-      if (unit) {
-        createWaterInvoice(
-          data,
-          'tenant-1',
-          'Tenant Name',
-          'Property Name',
-          unit.unitNumber
-        );
-        toast({
-          title: 'Water Reading Recorded',
-          description: 'Invoice has been generated for the tenant.',
-        });
-        setShowWaterReadingForm(false);
-      }
-    } catch {
-      toast({ title: 'Error', variant: 'destructive' });
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   return (
     <DashboardLayout
       breadcrumbs={[{ label: 'Employee Portal' }]}
       title="Employee Portal"
     >
-      <div className="space-y-6">
+      <div className="min-w-0 max-w-full space-y-6">
         {/* Welcome Section */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-4">
             <div className="p-3 rounded-full bg-primary/10">
               <User className="h-8 w-8 text-primary" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold">{MOCK_EMPLOYEE.name}</h1>
-              <p className="text-muted-foreground">{MOCK_EMPLOYEE.role}</p>
+              <h1 className="text-2xl font-bold break-words">{profile.isLoading ? 'Loading employee...' : profileName}</h1>
+              <p className="text-muted-foreground">{profile.data?.jobTitle || 'Employee'}</p>
             </div>
           </div>
-          <Badge variant="outline" className="text-sm">
-            {MOCK_EMPLOYEE.assignedProperties.length} Properties Assigned
+          <Badge variant="outline" className="text-sm max-w-full whitespace-normal break-words">
+            {profile.isLoading ? 'Loading properties...' : `${propertyIds.length} Properties Assigned`}
           </Badge>
         </div>
 
+        {profile.isError && <p role="alert" className="text-sm text-destructive">
+          Employee profile could not be loaded: {profile.error instanceof Error ? profile.error.message : 'Please retry.'}
+        </p>}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild><Link to="/assigned-properties">View Assigned Properties</Link></Button>
+        </div>
         {/* Quick Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Card>
             <CardContent className="p-4 flex items-center gap-4">
               <div className="p-3 rounded-full bg-warning/10">
@@ -212,19 +221,19 @@ export default function EmployeePortal() {
 
         {/* Main Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-          <TabsList className="grid w-full grid-cols-4">
+          <TabsList className="grid h-auto w-full grid-cols-4 gap-1 p-1">
             <TabsTrigger value="dashboard" className="flex items-center gap-2">
               <LayoutDashboard className="h-4 w-4" />
               <span className="hidden sm:inline">Dashboard</span>
             </TabsTrigger>
-            <TabsTrigger value="tasks" className="flex items-center gap-2">
+            {canTasks&&<TabsTrigger value="tasks" className="flex items-center gap-2">
               <Wrench className="h-4 w-4" />
               <span className="hidden sm:inline">My Tasks</span>
-            </TabsTrigger>
-            <TabsTrigger value="water" className="flex items-center gap-2">
+            </TabsTrigger>}
+            {canWater&&<TabsTrigger value="water" className="flex items-center gap-2">
               <Droplets className="h-4 w-4" />
               <span className="hidden sm:inline">Water Readings</span>
-            </TabsTrigger>
+            </TabsTrigger>}
             <TabsTrigger value="messages" className="flex items-center gap-2">
               <MessageSquare className="h-4 w-4" />
               <span className="hidden sm:inline">Messages</span>
@@ -233,7 +242,8 @@ export default function EmployeePortal() {
 
           {/* Dashboard Tab */}
           <TabsContent value="dashboard" className="space-y-4">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {access.data&&<p className="text-sm text-muted-foreground">{access.data.reviewRequired?"Your access categories require administrator review.":access.data.categories.map(c=>c.replaceAll("_"," ")).join(" · ")}</p>}
+            <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2">
               {/* Urgent Tasks */}
               <Card>
                 <CardHeader>
@@ -244,16 +254,16 @@ export default function EmployeePortal() {
                 </CardHeader>
                 <CardContent className="space-y-3">
                   {assignedRequests
-                    .filter((r) => r.priority === 'urgent' && r.status !== 'resolved')
+                    .filter((r) => r.priority === 'urgent' && r.status !== 'resolved' && r.status !== 'confirmed' && r.status !== 'cancelled')
                     .slice(0, 3)
                     .map((request) => (
                       <div
                         key={request.id}
                         className="p-3 bg-destructive/5 border border-destructive/20 rounded-lg"
                       >
-                        <div className="flex items-start justify-between">
+                        <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
                           <div>
-                            <p className="font-medium">{request.title}</p>
+                            <p className="font-medium break-words">{request.title}</p>
                             <p className="text-sm text-muted-foreground">
                               {request.propertyName} • Unit {request.unitNumber}
                             </p>
@@ -261,7 +271,7 @@ export default function EmployeePortal() {
                           <Badge variant="destructive">Urgent</Badge>
                         </div>
                         <div className="flex gap-2 mt-3">
-                          {request.status === 'assigned' && (
+                          {(request.status === 'assigned' || request.status === 'reopened') && (
                             <Button size="sm" onClick={() => handleStartTask(request.id)}>
                               Start Task
                             </Button>
@@ -274,7 +284,7 @@ export default function EmployeePortal() {
                         </div>
                       </div>
                     ))}
-                  {assignedRequests.filter((r) => r.priority === 'urgent' && r.status !== 'resolved').length === 0 && (
+                  {assignedRequests.filter((r) => r.priority === 'urgent' && r.status !== 'resolved' && r.status !== 'confirmed' && r.status !== 'cancelled').length === 0 && (
                     <p className="text-center text-muted-foreground py-4">No urgent tasks</p>
                   )}
                 </CardContent>
@@ -287,7 +297,7 @@ export default function EmployeePortal() {
                 </CardHeader>
                 <CardContent className="space-y-3">
                   {assignedRequests
-                    .filter((r) => r.status !== 'resolved' && r.status !== 'cancelled')
+                    .filter((r) => r.status !== 'confirmed' && r.status !== 'cancelled')
                     .slice(0, 5)
                     .map((request) => (
                       <div
@@ -299,7 +309,7 @@ export default function EmployeePortal() {
                             request.status === 'in_progress' ? 'bg-info' : 'bg-warning'
                           }`} />
                           <div>
-                            <p className="font-medium">{request.title}</p>
+                            <p className="font-medium break-words">{request.title}</p>
                             <p className="text-sm text-muted-foreground">
                               {request.category}
                             </p>
@@ -308,7 +318,7 @@ export default function EmployeePortal() {
                         <Badge variant="outline">{request.status.replace('_', ' ')}</Badge>
                       </div>
                     ))}
-                  {assignedRequests.filter((r) => r.status !== 'resolved').length === 0 && (
+                  {assignedRequests.filter((r) => r.status !== 'confirmed' && r.status !== 'cancelled').length === 0 && (
                     <p className="text-center text-muted-foreground py-4">No tasks scheduled</p>
                   )}
                 </CardContent>
@@ -336,17 +346,24 @@ export default function EmployeePortal() {
                   <SelectItem value="all">All Status</SelectItem>
                   <SelectItem value="assigned">Assigned</SelectItem>
                   <SelectItem value="in_progress">In Progress</SelectItem>
-                  <SelectItem value="resolved">Resolved</SelectItem>
+                  <SelectItem value="resolved">Awaiting Tenant Confirmation</SelectItem>
+                  <SelectItem value="reopened">Reopened</SelectItem>
+                  <SelectItem value="confirmed">Tenant Confirmed</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {maintenanceError && (
+              <p role="alert" className="text-sm text-destructive">
+                Maintenance tasks could not be loaded: {maintenanceError}
+              </p>
+            )}
+            <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
               {filteredRequests.map((request) => (
                 <Card key={request.id} className="relative">
                   <MaintenanceCard request={request} />
                   <div className="px-4 pb-4 flex gap-2">
-                    {request.status === 'assigned' && (
+                    {(request.status === 'assigned' || request.status === 'reopened') && (
                       <Button 
                         size="sm" 
                         className="w-full"
@@ -382,43 +399,7 @@ export default function EmployeePortal() {
             </div>
           </TabsContent>
 
-          {/* Water Readings Tab */}
-          <TabsContent value="water" className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-xl font-semibold">Water Meter Readings</h2>
-                <p className="text-muted-foreground">Record water consumption for units</p>
-              </div>
-              <Button onClick={() => setShowWaterReadingForm(true)}>
-                <Droplets className="h-4 w-4 mr-2" />
-                New Reading
-              </Button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {units.filter((u) => u.status === 'occupied').map((unit) => (
-                <Card key={unit.id}>
-                  <CardContent className="p-4">
-                    <div className="flex items-center justify-between mb-3">
-                      <div>
-                        <p className="font-semibold">Unit {unit.unitNumber}</p>
-                        <p className="text-sm text-muted-foreground">Meter: {unit.meterId}</p>
-                      </div>
-                      <Droplets className="h-5 w-5 text-info" />
-                    </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="w-full"
-                      onClick={() => setShowWaterReadingForm(true)}
-                    >
-                      Record Reading
-                    </Button>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          </TabsContent>
+          <TabsContent value="water" className="space-y-4"><WaterWorkflowWorkspace/></TabsContent>
 
           {/* Messages Tab */}
           <TabsContent value="messages" className="space-y-4">
@@ -438,19 +419,6 @@ export default function EmployeePortal() {
         </Tabs>
       </div>
 
-      {/* Water Reading Dialog */}
-      <Dialog open={showWaterReadingForm} onOpenChange={setShowWaterReadingForm}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Record Water Reading</DialogTitle>
-          </DialogHeader>
-          <WaterReadingForm
-            onSubmit={handleWaterReading}
-            onCancel={() => setShowWaterReadingForm(false)}
-            isLoading={isLoading}
-          />
-        </DialogContent>
-      </Dialog>
     </DashboardLayout>
   );
 }

@@ -20,7 +20,7 @@
     --popover-foreground: 222 47% 11%;
 
     /* Brand */
-    --primary: 173 58% 39%;
+    --primary: 173 67% 28%;
     --primary-foreground: 0 0% 100%;
 
     --secondary: 215 20% 95%;
@@ -30,14 +30,14 @@
     --muted-foreground: 215 16% 47%;
 
     --accent: 38 92% 50%;
-    --accent-foreground: 0 0% 100%;
+    --accent-foreground: 222 47% 11%;
 
-    --destructive: 0 84% 60%;
+    --destructive: 0 74% 46%;
     --destructive-foreground: 0 0% 100%;
 
     /* Utility */
     --border: 214 32% 91%;
-    --input: 214 32% 91%;
+    --input: 215 17% 60%;
     --ring: 173 58% 39%;
     --radius: 0.625rem;
 
@@ -63,8 +63,8 @@
     --popover: 222 47% 10%;
     --popover-foreground: 210 20% 98%;
 
-    --primary: 173 58% 45%;
-    --primary-foreground: 0 0% 100%;
+    --primary: 173 58% 56%;
+    --primary-foreground: 222 47% 7%;
 
     --secondary: 222 47% 16%;
     --secondary-foreground: 210 20% 98%;
@@ -73,19 +73,19 @@
     --muted-foreground: 215 20% 65%;
 
     --accent: 38 92% 55%;
-    --accent-foreground: 0 0% 100%;
+    --accent-foreground: 222 47% 11%;
 
     --destructive: 0 62% 45%;
     --destructive-foreground: 0 0% 100%;
 
     --border: 222 47% 18%;
-    --input: 222 47% 18%;
+    --input: 215 25% 45%;
     --ring: 173 58% 45%;
 
     --sidebar-background: 222 47% 5%;
     --sidebar-foreground: 210 20% 98%;
-    --sidebar-primary: 173 58% 45%;
-    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-primary: 173 58% 56%;
+    --sidebar-primary-foreground: 222 47% 7%;
     --sidebar-accent: 222 47% 12%;
     --sidebar-accent-foreground: 210 20% 98%;
     --sidebar-border: 222 47% 14%;
@@ -151,4 +151,9 @@
   .glass-card {
     @apply bg-card/90 backdrop-blur-sm border border-border/50;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }

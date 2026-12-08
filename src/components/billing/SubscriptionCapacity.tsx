@@ -1,0 +1,23 @@
+import {useQuery} from '@tanstack/react-query';
+import {Link} from 'react-router-dom';
+import {AlertTriangle,Check,ArrowUpRight} from 'lucide-react';
+import {Button} from '@/components/ui/button';
+import {Badge} from '@/components/ui/badge';
+import {AlertDialog,AlertDialogContent,AlertDialogHeader,AlertDialogTitle,AlertDialogDescription,AlertDialogFooter,AlertDialogCancel} from '@/components/ui/alert-dialog';
+import {capacityUsage,type CapacityKind} from '@/hooks/useSubscriptionCapacity';
+import {subscriptionCatalogue,kes} from '@/api/service/subscriptionCatalogue';
+import type {SubscriptionResponse} from '@/api/dto/SubscriptionResponse';
+export function CapacityIndicator({subscription,kind,onUpgrade}:{subscription:SubscriptionResponse;kind:CapacityKind;onUpgrade:()=>void}){
+ const {used,limit,remaining,blocked}=capacityUsage(subscription,kind);
+ return <div className="mb-4 rounded-lg border bg-card p-4 space-y-2"><div className="flex flex-wrap items-center justify-between gap-2"><div><span className="text-sm font-medium">Company subscription capacity</span> <Badge variant="outline">{subscription.plan}</Badge></div><strong>{used} / {limit} {kind}</strong></div><div className="h-2 rounded-full bg-muted overflow-hidden" role="progressbar" aria-label={'Company '+kind+' usage'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={limit?Math.min(100,Math.round(used/limit*100)):100}><div className={'h-full '+(blocked?'bg-destructive':'bg-primary')} style={{width:(limit?Math.min(100,used/limit*100):100)+'%'}}/></div><div className="flex flex-wrap justify-between items-center gap-2"><p className={'text-sm '+(blocked?'text-destructive':'text-muted-foreground')}>{subscription.status!=='ACTIVE'?'Subscription inactive':remaining===0?'Subscription limit reached':remaining+' remaining'} · Across all company properties</p>{blocked&&<Button size="sm" variant="outline" onClick={onUpgrade}>{subscription.status==='ACTIVE'?'View upgrade options':'Manage subscription'}<ArrowUpRight className="ml-1 h-4 w-4"/></Button>}</div></div>;
+}
+export function CapacityUpgradeDialog({open,onClose,subscription,kind,admin=false}:{open:boolean;onClose:()=>void;subscription:SubscriptionResponse|null;kind:CapacityKind;admin?:boolean}){
+ const catalogue=useQuery({queryKey:['subscription-upgrade-catalogue'],queryFn:subscriptionCatalogue.fetch,enabled:open&&!admin,retry:false,staleTime:0});
+ const next=subscription?.plan==='BASIC'&&subscription.currentProperties<=3&&subscription.currentUnits<=30?'PREMIUM':'ENTERPRISE';
+ const plan=catalogue.data?.find(p=>p.id===next);
+ const inactive=subscription?.status!=='ACTIVE'&&!!subscription;
+ const {used,limit}=subscription?capacityUsage(subscription,kind):{used:undefined,limit:undefined};
+ return <AlertDialog open={open} onOpenChange={v=>{if(!v)onClose();}}><AlertDialogContent className="w-[calc(100vw-2rem)] max-w-md"><AlertDialogHeader><AlertTriangle className="h-8 w-8 text-amber-500"/><AlertDialogTitle>{inactive?'Subscription inactive':'Subscription limit reached'}</AlertDialogTitle><AlertDialogDescription>{inactive?'Your company subscription must be renewed or reactivated before adding records.':subscription?'Your '+subscription.plan.toLowerCase()+' plan allows '+limit+' '+kind+'. '+used+' are registered. Upgrade before adding more.':'Your company subscription does not permit additional registration. Review its current capacity.'} No new record has been created.</AlertDialogDescription></AlertDialogHeader>
+ {!admin&&!inactive&&<div className="rounded-lg border p-3 space-y-2"><div className="font-semibold">{next==='PREMIUM'?'Upgrade to Premium':'Enterprise quotation'}</div>{plan?.monthlyPrice!=null&&<><div className="text-xl font-semibold">{kes(plan.monthlyPrice)} / month</div>{plan.annualPrice!=null&&<p className="text-xs text-muted-foreground">{kes(plan.annualPrice)} yearly · Save 5%</p>}</>}{next==='ENTERPRISE'&&<p className="text-sm">Custom property and unit limits, agreed with your administrator.</p>}{[...(next==='PREMIUM'?['3 properties','30 units']:['Custom capacity']),...(plan?.secureMessaging?['Secure messaging']:[]),...(plan?.reminders?['Reminders']:[]),...(plan?.financialReports?['Financial reports']:[])].map(s=><div key={s} className="flex gap-2 items-center text-sm"><Check className="h-4 w-4 text-emerald-500"/>{s}</div>)}<p className="text-xs text-muted-foreground">Capacity changes only after verified payment. Eligible paid-term upgrades retain the current expiry.</p></div>}
+ <AlertDialogFooter><AlertDialogCancel onClick={onClose}>Not now</AlertDialogCancel><Button asChild><Link to="/subscription-plans" onClick={onClose}>{admin||inactive?'Manage subscription':'View upgrade options'}</Link></Button></AlertDialogFooter></AlertDialogContent></AlertDialog>;
+}

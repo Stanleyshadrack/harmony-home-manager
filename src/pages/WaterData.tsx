@@ -1,3 +1,4 @@
+import { ViewModeToggle, useViewMode } from '@/components/ui/view-mode-toggle';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { format } from 'date-fns';
@@ -13,7 +14,9 @@ import {
   X,
   Clock,
   Plus,
-  User
+  User,
+  History,
+  MoreHorizontal
 } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -22,6 +25,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuSeparator,DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
@@ -43,13 +47,18 @@ import {
 } from 'recharts';
 
 import { useAuth } from '@/contexts/AuthContext';
-import { WaterReadingForm } from '@/components/billing/WaterReadingForm';
+import { Link } from 'react-router-dom';
+import { WaterReadingHistoryDialog } from '@/components/billing/WaterReadingHistoryDialog';
 import { useToast } from '@/hooks/use-toast';
 import { useWaterData } from '@/hooks/useWaterData';
+import { waterReadingsApi } from '@/api/service/water.readings.service';
+import { OperationFeedbackDialog, type OperationFeedback } from '@/components/ui/OperationFeedbackDialog';
+import { waterReadingFailure } from '@/utils/waterReadingFeedback';
 
 const COLORS = ['hsl(var(--primary))', 'hsl(var(--info))', 'hsl(var(--warning))', 'hsl(var(--success))'];
 
 export default function WaterData() {
+  const [viewMode, setViewMode] = useViewMode('waterdata', 'list');
   const { t } = useTranslation();
   const { user } = useAuth();
   const { toast } = useToast();
@@ -60,13 +69,6 @@ export default function WaterData() {
     highUsage,
     isLoading,
 
-    canAddReading,
-    canApprove,
-
-    addReading,
-    approveReading,
-    rejectReading,
-    deleteReading,
 
     getPendingReadings,
     getApprovedReadings,
@@ -79,12 +81,15 @@ export default function WaterData() {
   const [propertyFilter, setPropertyFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [activeTab, setActiveTab] = useState('overview');
-  const [showAddDialog, setShowAddDialog] = useState(false);
   const [showRejectDialog, setShowRejectDialog] = useState(false);
   const [selectedReading, setSelectedReading] = useState<WaterReading | null>(null);
+  const [comparisonReading, setComparisonReading] = useState<WaterReading | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
+  const [waterFeedback, setWaterFeedback] = useState<OperationFeedback | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
 
   const pendingReadings = getPendingReadings();
+  const canApprove = false;
 
   const highConsumptionUnits = highUsage;
 
@@ -98,7 +103,7 @@ export default function WaterData() {
 
 
 
-  const propertyConsumption = readings.reduce((acc, r) => {
+  const propertyConsumption = readings.filter(r => r.status === 'APPROVED').reduce((acc, r) => {
     if (!acc[r.property]) acc[r.property] = 0;
     acc[r.property] += r.consumption;
     return acc;
@@ -131,48 +136,50 @@ export default function WaterData() {
   });
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', {
+    return new Intl.NumberFormat('en-KE', {
       style: 'currency',
-      currency: 'USD',
+      currency: 'KES',
     }).format(amount);
   };
 
   const handleApprove = async (reading: WaterReading) => {
+    if (actionBusy) return;
+    setActionBusy(true);
     try {
-      const success = await approveReading(Number(reading.id));
-
-      if (!success) return;
-
-      toast({
-        title: 'Reading Approved',
-        description: `Water reading for ${reading.unitNumber} has been approved.`,
+      await waterReadingsApi.approve(Number(reading.id));
+      await reload();
+      setWaterFeedback({
+        kind: 'success',
+        title: 'Reading approved',
+        message: `The reading for unit ${reading.unitNumber} is approved and the meter balance has been updated.`,
+        guidance: 'Approved consumption can be included with the following month’s rent invoice.',
       });
-
     } catch (error) {
-      toast({
-        title: "Approval Failed",
-        description: "Could not approve water reading.",
-        variant: "destructive",
-      });
+      setWaterFeedback(waterReadingFailure(error));
+    } finally {
+      setActionBusy(false);
     }
   };
 
   const handleReject = async () => {
-    if (!selectedReading || !rejectionReason.trim()) return;
-
-    const success = await rejectReading(Number(selectedReading.id));
-
-    if (success) {
-      toast({
-        title: "Reading Rejected",
-        description: `Water reading for ${selectedReading.unitNumber} has been rejected.`,
-        variant: "destructive",
+    if (!selectedReading || !rejectionReason.trim() || actionBusy) return;
+    setActionBusy(true);
+    try {
+      await waterReadingsApi.reject(Number(selectedReading.id), rejectionReason);
+      await reload();
+      setShowRejectDialog(false);
+      setSelectedReading(null);
+      setRejectionReason('');
+      setWaterFeedback({
+        kind: 'info', title: 'Reading rejected',
+        message: 'The reading was rejected, with your reason retained in the audit history.',
+        guidance: 'The employee can now submit a corrected reading for this date.',
       });
+    } catch (error) {
+      setWaterFeedback(waterReadingFailure(error));
+    } finally {
+      setActionBusy(false);
     }
-
-    setShowRejectDialog(false);
-    setSelectedReading(null);
-    setRejectionReason("");
   };
 
   const openRejectDialog = (reading: WaterReading) => {
@@ -180,37 +187,17 @@ export default function WaterData() {
     setShowRejectDialog(true);
   };
 
-  const handleAddReading = async (data: any) => {
-
-    const result = await addReading({
-      unitId: data.unitId,
-      meterId: data.meterId,
-      currentReading: data.currentReading,
-      ratePerUnit: data.ratePerUnit,
-      readingDate: data.readingDate,
-      billingPeriod: data.billingPeriod,
-    });
-
-    if (result) {
-      toast({
-        title: "Water Reading Added",
-        description: `Reading for unit ${result.unitNumber} recorded successfully`,
-      });
-
-      setShowAddDialog(false);
-      reload();
-    }
-  };
-
-
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'APPROVED':
         return <Badge className="bg-success/10 text-success border-success/20"><Check className="h-3 w-3 mr-1" />Approved</Badge>;
+      case 'PENDING_APPROVAL':
+        return <Badge variant="outline" className="text-warning">Pending landlord approval</Badge>;
+      case 'RETURNED_FOR_CORRECTION':
       case 'REJECTED':
         return <Badge variant="destructive"><X className="h-3 w-3 mr-1" />Rejected</Badge>;
       default:
-        return <Badge variant="outline" className="border-warning/50 text-warning"><Clock className="h-3 w-3 mr-1" />Pending</Badge>;
+        return <Badge variant="outline" className="border-warning/50 text-warning"><Clock className="h-3 w-3 mr-1" />Pending validation</Badge>;
     }
   };
 
@@ -223,15 +210,7 @@ export default function WaterData() {
       ]}
     >
       <div className="space-y-6">
-        {/* Header Actions */}
-        {canAddReading && (
-          <div className="flex justify-end">
-            <Button onClick={() => setShowAddDialog(true)} className="gap-2">
-              <Plus className="h-4 w-4" />
-              Add Water Reading
-            </Button>
-          </div>
-        )}
+        <div className="flex justify-end"><Button asChild><Link to="/water-workflow">Open meter reading workflow</Link></Button></div>
 
         {/* Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
@@ -255,7 +234,7 @@ export default function WaterData() {
                 <TrendingUp className="h-5 w-5 text-success" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Water Revenue</p>
+                <p className="text-sm text-muted-foreground">Approved Water Charges (not payments)</p>
                 <p className="text-2xl font-bold">{formatCurrency(stats?.totalRevenue ?? 0)}</p>
               </div>
             </CardContent>
@@ -469,87 +448,114 @@ export default function WaterData() {
               </Button>
             </div>
 
-            <Card>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Unit</TableHead>
-                    <TableHead>Tenant</TableHead>
-                    <TableHead>Recorded By</TableHead>
-                    <TableHead className="text-right">Consumption</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead>Status</TableHead>
-                    {canApprove && <TableHead>Actions</TableHead>}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredReadings.map((reading) => (
-                    <TableRow key={reading.id}>
-                      <TableCell>{format(new Date(reading.readingDate), 'MMM d, yyyy')}</TableCell>
-                      <TableCell className="font-medium">{reading.unitNumber}</TableCell>
-                      <TableCell>{reading.tenantName}</TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <User className="h-4 w-4 text-muted-foreground" />
-                          <span className="text-sm">{reading.recordedBy}</span>
-                          <Badge variant="outline" className="text-xs">
-                            {reading.recordedByRole}
-                          </Badge>
+            <Card className="min-w-0 overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold">Water readings</p>
+                  <p className="text-xs text-muted-foreground">{filteredReadings.length} matching records</p>
+                </div>
+                <ViewModeToggle value={viewMode} onChange={setViewMode} />
+              </div>
+              {filteredReadings.length === 0 ? (
+                <p className="px-4 py-10 text-center text-sm text-muted-foreground">No readings match the selected filters.</p>
+              ) : viewMode === 'list' ? (
+                <div className="w-full max-w-full overflow-x-auto" role="region" tabIndex={0}
+                  aria-label="Water readings table; scroll horizontally to see additional columns">
+                  <Table className="min-w-[1120px] text-xs xl:text-sm">
+                    <TableHeader>
+                      <TableRow className="bg-muted/30">
+                        <TableHead className="whitespace-nowrap px-3">Date</TableHead>
+                        <TableHead className="whitespace-nowrap px-3">Unit</TableHead>
+                        <TableHead className="min-w-[110px] px-3">Tenant</TableHead>
+                        <TableHead className="min-w-[145px] px-3">Recorded by</TableHead>
+                        <TableHead className="whitespace-nowrap px-2 text-right">Previous (m³)</TableHead>
+                        <TableHead className="whitespace-nowrap px-2 text-right">Current (m³)</TableHead>
+                        <TableHead className="whitespace-nowrap px-2 text-right">Consumption</TableHead>
+                        <TableHead className="whitespace-nowrap px-2 text-right">Total amount</TableHead>
+                        <TableHead className="px-3">Status</TableHead>
+                        <TableHead className="px-3 text-right">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredReadings.map(reading => (
+                        <TableRow key={reading.id}>
+                          <TableCell className="whitespace-nowrap px-3 py-3">{format(new Date(reading.readingDate), 'dd MMM yyyy')}</TableCell>
+                          <TableCell className="whitespace-nowrap px-3 py-3 font-semibold">{reading.unitNumber}</TableCell>
+                          <TableCell className="max-w-[140px] truncate px-3 py-3" title={reading.tenantName}>{reading.tenantName}</TableCell>
+                          <TableCell className="max-w-[160px] px-3 py-3">
+                            <span className="block truncate" title={reading.recordedBy}>{reading.recordedBy}</span>
+                            <span className="block text-[10px] text-muted-foreground">{reading.recordedByRole}</span>
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap px-2 py-3 text-right tabular-nums">{Number(reading.previousReading).toLocaleString('en-KE', {maximumFractionDigits: 3})}</TableCell>
+                          <TableCell className="whitespace-nowrap px-2 py-3 text-right tabular-nums">{Number(reading.currentReading).toLocaleString('en-KE', {maximumFractionDigits: 3})}</TableCell>
+                          <TableCell className="whitespace-nowrap px-2 py-3 text-right tabular-nums">{Number(reading.consumption).toLocaleString('en-KE', {maximumFractionDigits: 3})} m³</TableCell>
+                          <TableCell className="whitespace-nowrap px-2 py-3 text-right font-semibold tabular-nums">{formatCurrency(Number(reading.amount))}</TableCell>
+                          <TableCell className="whitespace-nowrap px-3 py-3">{getStatusBadge(reading.workflowStatus??reading.status)}</TableCell>
+                          <TableCell className="px-3 py-3 text-right">
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button size="icon" variant="ghost" aria-label={`Actions for unit ${reading.unitNumber} reading`}>
+                                  <MoreHorizontal className="h-4 w-4"/>
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem onSelect={()=>setComparisonReading(reading)}>Compare history</DropdownMenuItem>
+                                {canApprove&&reading.status==='PENDING'&&<>
+                                  <DropdownMenuSeparator/>
+                                  <DropdownMenuItem disabled={actionBusy} onSelect={()=>void handleApprove(reading)}>Approve reading</DropdownMenuItem>
+                                  <DropdownMenuItem disabled={actionBusy} className="text-destructive focus:text-destructive"
+                                    onSelect={()=>openRejectDialog(reading)}>Reject reading</DropdownMenuItem>
+                                </>}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              ) : (
+                <div className="grid min-w-0 grid-cols-1 gap-3 p-3 md:grid-cols-2 2xl:grid-cols-3">
+                  {filteredReadings.map(reading => (
+                    <article key={reading.id} className="min-w-0 overflow-hidden rounded-xl border bg-card">
+                      <header className="flex items-start justify-between gap-3 border-b bg-muted/20 p-4">
+                        <div className="min-w-0">
+                          <h3 className="truncate font-semibold" title={reading.unitNumber}>Unit {reading.unitNumber}</h3>
+                          <p className="truncate text-xs text-muted-foreground" title={reading.tenantName}>{reading.tenantName}</p>
+                          <p className="mt-1 text-xs text-muted-foreground">{format(new Date(reading.readingDate), 'dd MMM yyyy')}</p>
                         </div>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Badge variant={reading.consumption > 60 ? 'destructive' : 'outline'}>
-                          {reading.consumption} m³
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right font-medium">
-                        {formatCurrency(Number(reading.amount))}
-                      </TableCell>
-                      <TableCell>{getStatusBadge(reading.status)}</TableCell>
-                      {canApprove && (
-                        <TableCell>
-                          <div className="flex gap-2">
-
-                            {reading.status === "PENDING" && (
-                              <>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  className="text-success"
-                                  onClick={() => handleApprove(reading)}
-                                >
-                                  <Check className="h-4 w-4" />
-                                </Button>
-
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  className="text-destructive"
-                                  onClick={() => openRejectDialog(reading)}
-                                >
-                                  <X className="h-4 w-4" />
-                                </Button>
-                              </>
-                            )}
-
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="text-muted-foreground"
-                              onClick={() => deleteReading(reading.id)}
-                            >
-                              Delete
-                            </Button>
-
+                        <div className="shrink-0">{getStatusBadge(reading.workflowStatus??reading.status)}</div>
+                      </header>
+                      <div className="grid grid-cols-2 gap-px bg-border">
+                        {([
+                          ['Previous (m³)', Number(reading.previousReading).toLocaleString('en-KE', {maximumFractionDigits: 3})],
+                          ['Current (m³)', Number(reading.currentReading).toLocaleString('en-KE', {maximumFractionDigits: 3})],
+                          ['Consumption', Number(reading.consumption).toLocaleString('en-KE', {maximumFractionDigits: 3}) + ' m³'],
+                          ['Total amount', formatCurrency(Number(reading.amount))],
+                        ] as const).map(([label, value]) => (
+                          <div key={label} className="min-w-0 bg-card p-3">
+                            <p className="text-xs text-muted-foreground">{label}</p>
+                            <p className="mt-1 truncate font-semibold tabular-nums" title={value}>{value}</p>
                           </div>
-                        </TableCell>
-                      )}
-
-                    </TableRow>
+                        ))}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 border-t px-4 py-2.5 text-xs text-muted-foreground">
+                        <span className="min-w-0 truncate" title={reading.recordedBy}>By {reading.recordedBy}</span>
+                        <span className="shrink-0 text-[10px] uppercase">{reading.recordedByRole}</span>
+                      </div>
+                      <footer className="flex flex-wrap items-center gap-2 border-t p-3">
+                        <Button size="sm" variant="outline" className="flex-1 gap-1" onClick={() => setComparisonReading(reading)}>
+                          <History className="h-4 w-4" /> Compare history
+                        </Button>
+                        {canApprove && reading.status === 'PENDING' && <>
+                          <Button size="sm" variant="outline" className="gap-1 text-success" onClick={() => handleApprove(reading)} disabled={actionBusy}><Check className="h-4 w-4" /> Approve</Button>
+                          <Button size="sm" variant="outline" className="gap-1 text-destructive" onClick={() => openRejectDialog(reading)} disabled={actionBusy}><X className="h-4 w-4" /> Reject</Button>
+                        </>}
+                      </footer>
+                    </article>
                   ))}
-                </TableBody>
-              </Table>
+                </div>
+              )}
             </Card>
           </TabsContent>
 
@@ -601,8 +607,12 @@ export default function WaterData() {
                                 {formatCurrency(Number(reading.amount))}
                               </p>
                             </div>
-                            <div className="flex gap-2">
-                              <Button size="sm" variant="outline" className="gap-1" onClick={() => handleApprove(reading)}>
+                            <div className="flex flex-wrap gap-2">
+                              <Button size="sm" variant="outline" className="gap-1"
+                                onClick={() => setComparisonReading(reading)}>
+                                <History className="h-4 w-4" /> Compare history
+                              </Button>
+                              <Button size="sm" variant="outline" className="gap-1" onClick={() => handleApprove(reading)} disabled={actionBusy}>
                                 <Check className="h-4 w-4" />
                                 Approve
                               </Button>
@@ -727,24 +737,6 @@ export default function WaterData() {
         </Tabs>
       </div>
 
-      {/* Add Water Reading Dialog */}
-      <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Add Water Reading</DialogTitle>
-            <DialogDescription>
-              {user?.role === 'landlord'
-                ? 'Record a water meter reading. It will be auto-approved.'
-                : 'Submit a water meter reading for landlord approval.'}
-            </DialogDescription>
-          </DialogHeader>
-          <WaterReadingForm
-            onSubmit={handleAddReading}
-            onCancel={() => setShowAddDialog(false)}
-          />
-        </DialogContent>
-      </Dialog>
-
       {/* Reject Dialog */}
       <Dialog open={showRejectDialog} onOpenChange={setShowRejectDialog}>
         <DialogContent>
@@ -771,12 +763,14 @@ export default function WaterData() {
             <Button variant="outline" onClick={() => setShowRejectDialog(false)}>
               Cancel
             </Button>
-            <Button variant="destructive" onClick={handleReject} disabled={!rejectionReason.trim()}>
+            <Button variant="destructive" onClick={handleReject} disabled={!rejectionReason.trim() || actionBusy}>
               Reject Reading
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <OperationFeedbackDialog feedback={waterFeedback} onClose={() => setWaterFeedback(null)} />
+      <WaterReadingHistoryDialog reading={comparisonReading} onClose={() => setComparisonReading(null)} />
     </DashboardLayout>
   );
 }

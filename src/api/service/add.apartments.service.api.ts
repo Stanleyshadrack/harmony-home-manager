@@ -43,10 +43,13 @@ export const PropertyApi = Object.freeze({
      ✏️ Update property
   ========================= */
   update: (id: number, data: PropertyFormData) =>
-    apiRequest<PropertyFormData, PropertyApiResponse>({
+    apiRequest<Omit<PropertyFormData, "propertyType"> & { propertyType: string }, PropertyApiResponse>({
       path: API_PATHS.PROPERTY_BY_ID(id),
       method: "PUT",
-      body: data,
+      body: {
+        ...data,
+        propertyType: data.propertyType.toUpperCase(),
+      },
     }),
 
   /* =========================
@@ -95,9 +98,9 @@ export const PropertyApi = Object.freeze({
   /* =========================
      ❌ Unassign landlord
   ========================= */
-  unassignLandlord: (propertyId: number) =>
+  unassignLandlord: (propertyId: number, landlordId: number) =>
     apiRequest<null, PropertyApiResponse>({
-      path: API_PATHS.UNASSIGN_PROPERTY(propertyId),
+      path: API_PATHS.UNASSIGN_PROPERTY(propertyId, landlordId),
       method: "DELETE",
     }),
 });

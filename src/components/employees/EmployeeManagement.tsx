@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
+import { employeeAccessEnabled } from '@/lib/employeeAccess';
+import { EmployeeAccessEditor } from './EmployeeAccessEditor';
 import { Employee } from '@/hooks/useEmployees';
-import { useProperties } from '@/hooks/useProperties';
 import { useMaintenance } from '@/hooks/useMaintenance';
 import { useAuth } from '@/contexts/AuthContext';
+import { InviteUserDialog } from '@/components/admin/InviteUserDialog';
 import { useInAppNotifications } from '@/hooks/useInAppNotifications';
 import { useNotifications } from '@/hooks/useNotifications';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -64,20 +66,53 @@ import {
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { useAllEmployeesData } from '@/hooks/use.employees.hook';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiRequest } from '@/api/https';
+
+/**
+ * Employee hireDate is nullable in the backend. Never pass an invalid Date
+ * into date-fns during rendering, particularly for pending registrations.
+ */
+function validHireDate(value: string | null | undefined): Date | null {
+  if (!value || typeof value !== 'string') return null;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
+function relativeHireDate(value: string | null | undefined): string {
+  const date = validHireDate(value);
+  return date ? formatDistanceToNow(date, { addSuffix: true }) : 'Not provided';
+}
+
+function displayHireDate(value: string | null | undefined): string {
+  const date = validHireDate(value);
+  return date ? date.toLocaleDateString() : 'Not provided';
+}
 
 export function EmployeeManagement() {
-  const { properties } = useProperties();
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const [accessEmployeeId,setAccessEmployeeId]=useState<number|null>(null);
   const { requests, assignRequest } = useMaintenance();
   const { sendQuickNotification } = useNotifications();
   
   const [isProcessing, setIsProcessing] = useState(false);
+  const [showInviteUserDialog, setShowInviteUserDialog] = useState(false);
+  const canInvite = user?.role === 'landlord' || user?.role === 'super_admin';
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
   const [showAssignDialog, setShowAssignDialog] = useState(false);
   const [showDetailDialog, setShowDetailDialog] = useState(false);
   const [showTaskAssignDialog, setShowTaskAssignDialog] = useState(false);
-  const [selectedPropertyId, setSelectedPropertyId] = useState('');
+  const [assignmentChoices,setAssignmentChoices]=useState<{id:number;name:string}[]>([]);
+  const [selectedPropertyIds,setSelectedPropertyIds]=useState<number[]>([]);
+  const [assignmentSearch,setAssignmentSearch]=useState('');
+  const [assignmentLoading,setAssignmentLoading]=useState(false);
+  const [assignmentSaving,setAssignmentSaving]=useState(false);
+  const [assignmentError,setAssignmentError]=useState('');
+  const assignmentGeneration=useRef(0);
+  const assignmentLock=useRef(false);
+  const visibleAssignmentChoices=assignmentChoices.filter(p=>p.name.toLowerCase().includes(assignmentSearch.trim().toLowerCase()));
   
   // Rejection dialog for pending registrations
   const [selectedRegistration, setSelectedRegistration] = useState<Employee | null>(null);
@@ -109,31 +144,73 @@ export function EmployeeManagement() {
   );
 
   const handleActivate = async (employee: Employee) => {
-    // await activateEmployee(employee.id);
-    toast.success(`${employee.firstName} ${employee.lastName} has been activated`);
-  };
-
-  const handleDeactivate = async (employee: Employee) => {
-    // await deactivateEmployee(employee.id);
-    toast.success(`${employee.firstName} ${employee.lastName} has been deactivated`);
-  };
-
-  const handleAssignProperty = async () => {
-    if (!selectedEmployee || !selectedPropertyId) return;
-    
-    const property = properties.find(p => p.id === selectedPropertyId);
-    if (property) {
-      // await assignToProperty(selectedEmployee.id, property.id, property.name);
-      toast.success(`${selectedEmployee.firstName} assigned to ${property.name}`);
-      setShowAssignDialog(false);
-      setSelectedEmployee(null);
-      setSelectedPropertyId('');
+    try {
+      await apiRequest<null, unknown>({ path: `/api/employees/${employee.id}/activate`, method: 'PATCH' });
+      await queryClient.invalidateQueries({ queryKey: ['employees'] });
+      toast.success('Employee activated');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Activation failed');
     }
   };
 
+  const handleDeactivate = async (employee: Employee) => {
+    try {
+      await apiRequest<null, unknown>({ path: `/api/employees/${employee.id}/deactivate`, method: 'PATCH' });
+      await queryClient.invalidateQueries({ queryKey: ['employees'] });
+      toast.success('Employee deactivated');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Deactivation failed');
+    }
+  };
+
+  const openAssignment=async(employee:Employee)=>{
+    const generation=++assignmentGeneration.current;
+    setSelectedEmployee(employee);
+    setAssignmentChoices([]);setSelectedPropertyIds([]);setAssignmentSearch('');setAssignmentError('');
+    setAssignmentLoading(true);setShowAssignDialog(true);
+    try{
+      const result=await apiRequest<null,{properties:{id:number;name:string}[];assignedPropertyIds:number[]}>({path:`/api/employees/${employee.id}/property-options`,method:'GET'});
+      if(generation!==assignmentGeneration.current)return;
+      if(!Array.isArray(result.properties)||!Array.isArray(result.assignedPropertyIds)||result.assignedPropertyIds.some(id=>!result.properties.some(p=>p.id===id)))throw new Error('Existing property scope could not be verified. No assignments were changed.');
+      setAssignmentChoices(result.properties);
+      setSelectedPropertyIds([...new Set(result.assignedPropertyIds)]);
+    }catch(error){if(generation===assignmentGeneration.current)setAssignmentError(error instanceof Error?error.message:'Unable to load authorized properties');}
+    finally{if(generation===assignmentGeneration.current)setAssignmentLoading(false);}
+  };
+  const closeAssignment=()=>{
+    if(assignmentLock.current)return;
+    assignmentGeneration.current++;setShowAssignDialog(false);setAssignmentLoading(false);
+  };
+  const handleAssignProperty = async () => {
+    if (!selectedEmployee||assignmentLoading||assignmentLock.current||!selectedPropertyIds.length) return;
+    assignmentLock.current=true;setAssignmentSaving(true);setAssignmentError('');
+    try {
+      await apiRequest<number[], unknown>({
+        path: `/api/employees/${selectedEmployee.id}/properties`,
+        method: 'PATCH',
+        body: selectedPropertyIds,
+        retry:false,
+      });
+      await queryClient.invalidateQueries({ queryKey: ['employees'] });
+      toast.success('Employee property assignments saved');
+      setShowAssignDialog(false);setSelectedEmployee(null);
+    } catch (error) {
+      setAssignmentError(error instanceof Error?error.message:'Property assignment failed');
+    } finally {assignmentLock.current=false;setAssignmentSaving(false);}
+  };
+
   const handleRemove = async (employee: Employee) => {
-    // await removeEmployee(employee.id);
-    toast.success(`${employee.firstName} ${employee.lastName} has been removed`);
+    if (user?.role !== 'super_admin') {
+      toast.error('Only a Super Admin can permanently delete employees. Deactivate the employee instead.');
+      return;
+    }
+    try {
+      await apiRequest<null, void>({path: `/api/employees/${employee.id}`, method: 'DELETE'});
+      await queryClient.invalidateQueries({ queryKey: ['employees'] });
+      toast.success('Employee removed');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Employee removal failed');
+    }
   };
 
   const handleAssignTask = async () => {
@@ -174,79 +251,106 @@ export function EmployeeManagement() {
   };
 
   const handleApproveRegistration = async (registration: Employee) => {
+    if (isProcessing) return;
     setIsProcessing(true);
     try {
-      // await approveRegistration(registration.id, user?.email || 'Landlord');
-      
-      // In-app notification
-      // addNotification({
-      //   userId: registration.phone,
-      //   title: 'Registration Approved!',
-      //   message: 'Your employee account has been approved by the landlord. You can now log in.',
-      //   category: 'registration_approved',
-      //   priority: 'high',
-      //   link: '/auth',
-      // });
-
-      // Send SMS notification
-      if (registration.phone) {
-        await sendQuickNotification(
-          registration.phone,
-          `${registration.firstName} ${registration.lastName}`,
-          'registration_approved',
-          'sms',
-          {
-            name: registration.firstName,
-            role: 'employee'
-          }
-        );
+      // Cached registrations can be stale after a successful approval whose
+      // previous HTTP response failed. Check the source-of-truth first.
+      const current = await apiRequest<null, { status: string }>({
+        path: `/api/employees/${registration.id}`, method: 'GET',
+      });
+      if (current.status?.toUpperCase() !== 'PENDING') {
+        toast.info(`${registration.firstName} is already ${(current.status || 'not pending').toLowerCase()}. The list is being refreshed.`);
+        return;
       }
 
-      toast.success(`${registration.firstName} ${registration.lastName}'s employee account approved. Notification sent.`);
+      await apiRequest<null, void>({
+        path: `/api/landlords/employees/${registration.id}/approve`,
+        method: 'POST',
+      });
+
+      toast.success(`${registration.firstName} ${registration.lastName}'s employee account approved.`);
+
+      // An optional SMS must not turn a completed backend approval into an
+      // apparent failure or encourage the landlord to approve twice.
+      if (registration.phone) {
+        try {
+          await sendQuickNotification(
+            registration.phone,
+            `${registration.firstName} ${registration.lastName}`,
+            'registration_approved',
+            'sms',
+            { name: registration.firstName, role: 'employee' }
+          );
+        } catch (notificationError) {
+          toast.warning('Employee approved, but the optional SMS could not be sent.');
+        }
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Employee approval failed.');
     } finally {
+      // Refresh even after a 400/500; previous requests may have already
+      // committed the approval before their HTTP response failed.
+      try {
+        await queryClient.invalidateQueries({ queryKey: ['employees'] });
+      } catch {
+        toast.warning('Refresh the employee list to verify the updated status.');
+      }
       setIsProcessing(false);
     }
   };
 
   const handleRejectRegistration = async () => {
-    if (!selectedRegistration || !rejectionReason.trim()) {
+    if (isProcessing || !selectedRegistration) return;
+    if (!rejectionReason.trim()) {
       toast.error('Please provide a rejection reason');
       return;
     }
 
     setIsProcessing(true);
     try {
-      // await rejectRegistration(selectedRegistration.id, user?.email || 'Landlord', rejectionReason);
-      
-      // In-app notification
-      // addNotification({
-      //   userId: selectedRegistration.phone,
-      //   title: 'Registration Rejected',
-      //   message: `Your employee registration was not approved. Reason: ${rejectionReason}`,
-      //   category: 'registration_rejected',
-      //   priority: 'high',
-      // });
-
-      // Send SMS notification
-      if (selectedRegistration.phone) {
-        await sendQuickNotification(
-          selectedRegistration.phone,
-          `${selectedRegistration.firstName} ${selectedRegistration.lastName}`,
-          'registration_rejected',
-          'sms',
-          {
-            name: selectedRegistration.firstName,
-            role: 'employee',
-            reason: rejectionReason
-          }
-        );
+      const current = await apiRequest<null, { status: string }>({
+        path: `/api/employees/${selectedRegistration.id}`, method: 'GET',
+      });
+      if (current.status?.toUpperCase() !== 'PENDING') {
+        toast.info('This employee is no longer pending. Refreshing the approvals list.');
+        setShowRejectDialog(false);
+        setSelectedRegistration(null);
+        return;
       }
 
-      toast.success('Registration rejected. Notification sent.');
+      await apiRequest<null, void>({
+        path: `/api/landlords/employees/${selectedRegistration.id}/reject`,
+        method: 'POST',
+      });
+
+      toast.success('Employee registration rejected.');
       setShowRejectDialog(false);
       setSelectedRegistration(null);
       setRejectionReason('');
+
+      if (selectedRegistration.phone) {
+        try {
+          await sendQuickNotification(
+            selectedRegistration.phone,
+            `${selectedRegistration.firstName} ${selectedRegistration.lastName}`,
+            'registration_rejected',
+            'sms',
+            { name: selectedRegistration.firstName, role: 'employee',
+              reason: rejectionReason.trim() }
+          );
+        } catch {
+          toast.warning('Registration rejected, but the optional SMS could not be sent.');
+        }
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Employee rejection failed.');
     } finally {
+      try {
+        await queryClient.invalidateQueries({ queryKey: ['employees'] });
+      } catch {
+        toast.warning('Refresh the employee list to verify the updated status.');
+      }
       setIsProcessing(false);
     }
   };
@@ -346,14 +450,19 @@ export function EmployeeManagement() {
                   <CardTitle>Employee Directory</CardTitle>
                   <CardDescription>Manage your property employees and assignments</CardDescription>
                 </div>
-                <div className="relative w-full sm:w-64">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                  {canInvite && <Button onClick={() => setShowInviteUserDialog(true)} className="gap-2">
+                    <UserPlus className="h-4 w-4" />Invite User
+                  </Button>}
+                  <div className="relative w-full sm:w-64">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     placeholder="Search employees..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className="pl-9"
                   />
+                  </div>
                 </div>
               </div>
             </CardHeader>
@@ -372,7 +481,7 @@ export function EmployeeManagement() {
                     <TableRow>
                       <TableHead>Employee</TableHead>
                       <TableHead>Contact</TableHead>
-                      <TableHead>Assigned Property</TableHead>
+                      <TableHead>Assigned properties</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
@@ -400,11 +509,10 @@ export function EmployeeManagement() {
                           )}
                         </TableCell>
                         <TableCell>
-                          {employee.assignedPropertyName ? (
-                            <span className="flex items-center gap-1">
-                              <Building2 className="h-4 w-4 text-muted-foreground" />
-                              {employee.assignedPropertyName}
-                            </span>
+                          {(employee.assignedPropertyNames??(employee.assignedPropertyName?[employee.assignedPropertyName]:[])).length>0 ? (
+                            <div className="flex flex-wrap gap-1.5">
+                              {(employee.assignedPropertyNames??[employee.assignedPropertyName!]).map((name,index)=><Badge key={index} variant="outline" className="max-w-full gap-1 whitespace-normal break-words"><Building2 className="h-3.5 w-3.5 shrink-0"/>{name}</Badge>)}
+                            </div>
                           ) : (
                             <span className="text-muted-foreground text-sm">Not assigned</span>
                           )}
@@ -425,13 +533,11 @@ export function EmployeeManagement() {
                                 <Users className="h-4 w-4 mr-2" />
                                 View Details
                               </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => {
-                                setSelectedEmployee(employee);
-                                setShowAssignDialog(true);
-                              }}>
+                              {canInvite&&<DropdownMenuItem onClick={()=>void openAssignment(employee)}>
                                 <Building2 className="h-4 w-4 mr-2" />
-                                Assign Property
-                              </DropdownMenuItem>
+                                Assign properties
+                              </DropdownMenuItem>}
+                              {employeeAccessEnabled&&canInvite&&<DropdownMenuItem onClick={()=>setAccessEmployeeId(Number(employee.id))}>Categories &amp; permissions</DropdownMenuItem>}
                               <DropdownMenuSeparator />
                               {employee.status === 'active' ? (
                                 <DropdownMenuItem onClick={() => handleDeactivate(employee)}>
@@ -601,7 +707,7 @@ export function EmployeeManagement() {
                             </span>
                             <span className="flex items-center gap-1">
                               <Clock className="h-3 w-3" />
-                              Applied {formatDistanceToNow(new Date(registration.hiredAt), { addSuffix: true })}
+                              Hire date: {relativeHireDate(registration.hiredAt)}
                             </span>
                           </div>
                         </div>
@@ -609,7 +715,8 @@ export function EmployeeManagement() {
                       <div className="flex gap-2 sm:flex-shrink-0">
                         <Button
                           size="sm"
-                          onClick={() => handleApproveRegistration(registration)}
+                          onClick={() => void handleApproveRegistration(registration)}
+                          disabled={isProcessing}
                         >
                           <CheckCircle className="h-4 w-4 mr-1" />
                           Approve
@@ -617,6 +724,7 @@ export function EmployeeManagement() {
                         <Button
                           size="sm"
                           variant="outline"
+                          disabled={isProcessing}
                           onClick={() => {
                             setSelectedRegistration(registration);
                             setShowRejectDialog(true);
@@ -636,39 +744,40 @@ export function EmployeeManagement() {
 
       </Tabs>
 
-      {/* Assign Property Dialog */}
-      <Dialog open={showAssignDialog} onOpenChange={setShowAssignDialog}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Assign to Property</DialogTitle>
-            <DialogDescription>
-              Select a property to assign {selectedEmployee?.firstName} {selectedEmployee?.lastName} to.
-            </DialogDescription>
+      {canInvite && <InviteUserDialog
+        open={showInviteUserDialog}
+        onOpenChange={setShowInviteUserDialog}
+        inviterRole={user?.role || 'landlord'}
+        initialRole="EMPLOYEE"
+      />}
+
+      {employeeAccessEnabled&&<EmployeeAccessEditor employeeId={accessEmployeeId} onClose={()=>setAccessEmployeeId(null)}/>}
+      {/* Multi-property assignment */}
+      <Dialog open={showAssignDialog} onOpenChange={open=>{if(!open)closeAssignment();}}>
+        <DialogContent className="flex w-[calc(100%-1rem)] max-w-xl max-h-[calc(100dvh-1rem)] min-h-0 flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-h-[calc(100dvh-2rem)]">
+          <DialogHeader className="shrink-0 border-b p-4 pr-12 sm:p-6 sm:pr-12">
+            <DialogTitle>Assign properties</DialogTitle>
+            <DialogDescription>Choose all properties {selectedEmployee?.firstName} {selectedEmployee?.lastName} is authorized to manage.</DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label>Select Property</Label>
-              <Select value={selectedPropertyId} onValueChange={setSelectedPropertyId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Choose a property" />
-                </SelectTrigger>
-                <SelectContent>
-                  {properties.map((property) => (
-                    <SelectItem key={property.id} value={property.id}>
-                      {property.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 sm:p-6">
+            <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"/><Input aria-label="Search properties" placeholder="Search properties..." value={assignmentSearch} onChange={e=>setAssignmentSearch(e.target.value)} className="pl-9" disabled={assignmentLoading||assignmentSaving}/></div>
+            <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-medium">{selectedPropertyIds.length} selected</span><div className="flex gap-1"><Button type="button" size="sm" variant="ghost" disabled={assignmentLoading||assignmentSaving||!assignmentChoices.length} onClick={()=>setSelectedPropertyIds(assignmentChoices.map(p=>p.id))}>Select all</Button><Button type="button" size="sm" variant="ghost" disabled={assignmentLoading||assignmentSaving||!selectedPropertyIds.length} onClick={()=>setSelectedPropertyIds([])}>Clear</Button></div></div>
+            {assignmentLoading&&<p role="status" className="text-sm text-muted-foreground">Loading authorized properties...</p>}
+            {assignmentError&&<div role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{assignmentError}{!assignmentChoices.length&&selectedEmployee&&<Button size="sm" variant="outline" className="ml-2" onClick={()=>void openAssignment(selectedEmployee)}>Retry</Button>}</div>}
+            {!assignmentLoading&&!assignmentError&&!visibleAssignmentChoices.length&&<p className="rounded-lg border p-4 text-sm text-muted-foreground">No matching authorized properties.</p>}
+            <fieldset className="space-y-2" aria-label="Assigned properties" disabled={assignmentLoading||assignmentSaving}>
+              {visibleAssignmentChoices.map(p=><label key={p.id} className={`flex min-w-0 cursor-pointer items-center gap-3 rounded-xl border p-3 ${selectedPropertyIds.includes(p.id)?'border-primary/60 bg-primary/5':'hover:bg-muted/50'}`}>
+                <input type="checkbox" className="h-4 w-4 shrink-0 accent-primary" checked={selectedPropertyIds.includes(p.id)} onChange={e=>setSelectedPropertyIds(old=>e.target.checked?[...new Set([...old,p.id])]:old.filter(id=>id!==p.id))}/>
+                <Building2 className="h-[18px] w-[18px] shrink-0 text-muted-foreground" aria-hidden="true"/>
+                <span className="min-w-0 break-words text-sm font-medium">{p.name}</span>
+              </label>)}
+            </fieldset>
+            {!selectedPropertyIds.length&&!assignmentLoading&&assignmentChoices.length>0&&<p className="text-xs text-muted-foreground">Select at least one property to keep the employee within an authorized scope.</p>}
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowAssignDialog(false)}>
-              Cancel
-            </Button>
-            <Button onClick={handleAssignProperty} disabled={!selectedPropertyId}>
-              Assign
-            </Button>
+          <DialogFooter className="shrink-0 flex-row flex-wrap items-center justify-end gap-2 border-t p-3 sm:px-6 sm:space-x-0">
+            <span className="mr-auto text-xs text-muted-foreground">{selectedPropertyIds.length} assigned properties</span>
+            <Button variant="outline" disabled={assignmentSaving} onClick={closeAssignment}>Cancel</Button>
+            <Button onClick={()=>void handleAssignProperty()} disabled={assignmentLoading||assignmentSaving||!selectedPropertyIds.length||!assignmentChoices.length}>{assignmentSaving?'Saving...':'Save assignments'}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -706,11 +815,11 @@ export function EmployeeManagement() {
                 )}
                 <div className="flex items-center gap-2 text-sm">
                   <Building2 className="h-4 w-4 text-muted-foreground" />
-                  {selectedEmployee.assignedPropertyName || 'No property assigned'}
+                  {(selectedEmployee.assignedPropertyNames??(selectedEmployee.assignedPropertyName?[selectedEmployee.assignedPropertyName]:[])).join(', ') || 'No property assigned'}
                 </div>
                 <div className="flex items-center gap-2 text-sm">
                   <Clock className="h-4 w-4 text-muted-foreground" />
-                  Joined {(new Date(selectedEmployee.hiredAt)).toLocaleDateString()}
+                  Hire date: {displayHireDate(selectedEmployee.hiredAt)}
                 </div>
               </div>
             </div>

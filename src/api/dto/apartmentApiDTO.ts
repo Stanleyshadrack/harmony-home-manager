@@ -17,9 +17,15 @@ export interface PropertyApiResponse {
   amenities: string[];
 
   totalUnits: number;
+  unitCapacity?: number | null;
+  registeredUnits?: number;
+  remainingUnits?: number | null;
   occupiedUnits: number;
 
   landlordId: number;
+  landlordIds?: number[];
+  companyId?: number | null;
+  companyName?: string | null;
 
   createdAt: string;
   updatedAt: string;
@@ -29,6 +35,9 @@ export interface PropertyApiResponse {
 export interface PropertyStatsResponse {
   propertyId: number;
   totalUnits: number;
+  unitCapacity?: number | null;
+  registeredUnits?: number;
+  remainingUnits?: number | null;
   vacantUnits: number;
   occupiedUnits: number;
   maintenanceUnits: number;
@@ -36,6 +45,7 @@ export interface PropertyStatsResponse {
 
 // Matches CreatePropertyWithUnitsRequest
 export interface CreatePropertyFormData {
+  unitCapacity?: number;
   name: string;
   address: string;
   city: string;
@@ -43,6 +53,7 @@ export interface CreatePropertyFormData {
   country: string;
   postalCode: string;
   propertyType: string;
+  companyId?: number;
   amenities?: string[];
   units?: CreatePropertyUnitFormData[]; // ✅ OPTIONAL
 }

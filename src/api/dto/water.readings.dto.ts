@@ -25,6 +25,7 @@ export interface WaterReadingResponse {
   tenantName: string;
 
   property: string;
+  propertyName?: string;
 
   previousReading: number;
   currentReading: number;
@@ -44,6 +45,26 @@ export interface WaterReadingResponse {
   createdAt?: string
 
   rejectionReason?: string;
+  propertyId?:number;
+  recordedByUserId?:number;
+  validationComment?:string|null;
+  validationOutcome?:'VALIDATED'|'ISSUE_REPORTED'|null;
+  validatedByUserId?:number;
+  validatedAt?:string;
+  approvedByUserId?:number;
+  approvedAt?:string;
+  returnedByUserId?:number;
+  returnedAt?:string;
+  correctionOfId?:number;
+  readingKind?:'MONTHLY'|'REPLACEMENT'|'MOVE_IN'|'MOVE_OUT';
+  allocationType?:'TENANT'|'VACANT'|'REVIEW'|null;
+  allocationNote?:string|null;
+  allocatedLeaseId?:number|null;
+  boundaryLeaseId?:number|null;
+  replacementMeterId?:number|null;
+  replacementOpening?:number|null;
+  specialReason?:string|null;
+  workflowStatus?:'PENDING_VALIDATION'|'PENDING_APPROVAL'|'RETURNED_FOR_CORRECTION'|'APPROVED';
 }
 
 export interface WaterStatsResponse {

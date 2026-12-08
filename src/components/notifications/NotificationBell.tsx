@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { armNotificationSound } from '@/services/notificationSound';
 import { Bell, Check, Trash2, ExternalLink } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
@@ -20,26 +21,39 @@ const categoryColors: Record<string, string> = {
   payment_received: 'bg-success/10 text-success',
   maintenance_update: 'bg-info/10 text-info',
   rent_reminder: 'bg-warning/10 text-warning',
+  invoice_dispatch: 'bg-primary/10 text-primary',
   lease_expiry: 'bg-warning/10 text-warning',
   task_assigned: 'bg-primary/10 text-primary',
   water_reading_pending: 'bg-warning/10 text-warning',
+  water_reading_follow_up: 'bg-warning/10 text-warning',
   water_reading_approved: 'bg-success/10 text-success',
   water_reading_rejected: 'bg-destructive/10 text-destructive',
   new_message: 'bg-info/10 text-info',
+  missed_call: 'bg-destructive/10 text-destructive',
   general: 'bg-muted text-muted-foreground',
 };
 
 export function NotificationBell() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { notifications, markAsRead, markAllAsRead, deleteNotification, getUnreadCount } = useInAppNotifications(user?.id);
+  const { notifications, markAsRead, markAllAsRead, deleteNotification, getUnreadCount, isLoading, error } = useInAppNotifications(user?.id);
   const [isOpen, setIsOpen] = useState(false);
+
+  useEffect(() => {
+    const arm = () => { void armNotificationSound(); };
+    window.addEventListener('pointerdown', arm, { once: true });
+    window.addEventListener('keydown', arm, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', arm);
+      window.removeEventListener('keydown', arm);
+    };
+  }, []);
 
   const unreadCount = getUnreadCount();
 
   const handleNotificationClick = (notification: InAppNotification) => {
     if (!notification.read) {
-      markAsRead(notification.id);
+      void markAsRead(notification.id).catch(() => {});
     }
     if (notification.link) {
       navigate(notification.link);
@@ -67,14 +81,15 @@ export function NotificationBell() {
         <div className="flex items-center justify-between p-4 border-b">
           <h4 className="font-semibold">Notifications</h4>
           {unreadCount > 0 && (
-            <Button variant="ghost" size="sm" onClick={markAllAsRead}>
+            <Button variant="ghost" size="sm" onClick={() => void markAllAsRead().catch(() => {})}>
               <Check className="h-4 w-4 mr-1" />
               Mark all read
             </Button>
           )}
         </div>
+        {error && <p role="alert" className="px-4 pt-2 text-xs text-destructive">{error}</p>}
         <ScrollArea className="h-[300px]">
-          {notifications.length === 0 ? (
+          {isLoading ? (<div className="p-4 text-sm text-muted-foreground">Loading notifications…</div>) : notifications.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
               <Bell className="h-8 w-8 mb-2 opacity-50" />
               <p className="text-sm">No notifications yet</p>
@@ -116,7 +131,7 @@ export function NotificationBell() {
                         className="h-6 w-6"
                         onClick={(e) => {
                           e.stopPropagation();
-                          deleteNotification(notification.id);
+                          void deleteNotification(notification.id).catch(() => {});
                         }}
                       >
                         <Trash2 className="h-3 w-3" />

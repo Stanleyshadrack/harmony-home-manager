@@ -6,6 +6,9 @@ export interface WaterMeter {
   propertyId: string;
   unitId: string;
   installationDate: string;
+  meterPurpose?: 'INDIVIDUAL' | 'MAIN' | 'COMMON_AREA';
+  meterPhoto?: string;
+  installationEvidence?: string;
   lastReadingDate?: string | null;
   lastReading?: number;
   status: "ACTIVE" | "INACTIVE" | "MAINTENANCE";

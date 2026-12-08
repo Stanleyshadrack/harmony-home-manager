@@ -1,8 +1,16 @@
+import {BulkUnitDialog} from '@/components/units/BulkUnitDialog';
+import {useAuth} from '@/contexts/AuthContext';
+import {useQueryClient} from '@tanstack/react-query';
+import {formatUnitFloor} from '@/utils/formatUnitFloor';
+import {useSubscriptionCapacity,capacityUsage} from '@/hooks/useSubscriptionCapacity';
+import {CapacityIndicator,CapacityUpgradeDialog} from '@/components/billing/SubscriptionCapacity';
+import { ViewModeToggle, useViewMode } from '@/components/ui/view-mode-toggle';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { UnitCard } from '@/components/units/UnitCard';
+import { RecordListTable } from '@/components/ui/record-list-table';
 import { UnitForm } from '@/components/units/UnitForm';
 import { useProperties, useUnits } from '@/hooks/useProperties';
 import { Unit, UnitFormData } from '@/types/property';
@@ -25,24 +33,39 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Plus, Search, Home } from 'lucide-react';
+import { Plus, Search, Home, FileSpreadsheet } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function Units() {
+  const {user}=useAuth();
+  const queryClient=useQueryClient();
+  const canImport=user?.role==='landlord'||user?.role==='super_admin';
+  const [bulkOpen,setBulkOpen]=useState(false);
+  const [viewMode, setViewMode] = useViewMode('units');
   const { t } = useTranslation();
   const [searchParams] = useSearchParams();
   const propertyIdFromUrl = searchParams.get('property');
   
   const { properties } = useProperties();
-  const { units, isLoading, addUnit, updateUnit, deleteUnit } = useUnits();
+  const { units, isLoading, loadError, addUnit, updateUnit, deleteUnit, refresh } = useUnits();
   
   const [searchQuery, setSearchQuery] = useState('');
   const [filterProperty, setFilterProperty] = useState<string>(propertyIdFromUrl || 'all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const capacity=useSubscriptionCapacity();
+  const [upgradeOpen,setUpgradeOpen]=useState(false);
+  const [checkingCapacity,setCheckingCapacity]=useState(false);
+  const requestAdd=async()=>{
+    if(checkingCapacity)return;
+    if(capacity.landlord){setCheckingCapacity(true);try{const result=await capacity.refetch();if(result.isError||!result.data){toast.error('Unable to verify company subscription. Please try again.');return;}if(capacityUsage(result.data,'units').blocked){setUpgradeOpen(true);return;}}finally{setCheckingCapacity(false);}}
+    if(!canAddUnit){toast.error('No available property capacity. Configure or increase the property capacity first.');return;}
+    setIsFormOpen(true);
+  };
   const [editingUnit, setEditingUnit] = useState<Unit | null>(null);
   const [deletingUnit, setDeletingUnit] = useState<Unit | null>(null);
 
+  const canAddUnit = properties.some(p => (filterProperty === 'all' || p.id === filterProperty) && p.unitCapacity != null && (p.remainingUnits ?? 0) > 0);
   const filteredUnits = units.filter((unit) => {
     const matchesSearch = 
       unit.unitNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -63,7 +86,8 @@ export default function Units() {
       await addUnit(data);
       toast.success('Unit added successfully');
     } catch (error) {
-      toast.error('Failed to add unit');
+      await refresh();
+      throw error;
     }
   };
 
@@ -74,7 +98,8 @@ export default function Units() {
       toast.success('Unit updated successfully');
       setEditingUnit(null);
     } catch (error) {
-      toast.error('Failed to update unit');
+      await refresh();
+      throw error;
     }
   };
 
@@ -85,7 +110,7 @@ export default function Units() {
       toast.success('Unit deleted successfully');
       setDeletingUnit(null);
     } catch (error) {
-      toast.error('Failed to delete unit');
+      toast.error(error instanceof Error ? error.message : 'Failed to delete unit');
     }
   };
 
@@ -115,6 +140,10 @@ export default function Units() {
         { label: t('units.title') },
       ]}
     >
+      {loadError && <div role="alert" className="rounded-lg border border-destructive/50 p-3 mb-4 text-sm text-destructive">Units could not be loaded: {loadError}</div>}
+      {capacity.landlord&&capacity.data&&<CapacityIndicator subscription={capacity.data} kind="units" onUpgrade={()=>setUpgradeOpen(true)}/>}
+      {capacity.landlord&&capacity.isError&&<div className="mb-4 text-sm text-destructive">Company capacity could not be loaded. <Button variant="outline" size="sm" onClick={()=>void capacity.refetch()}>Retry</Button></div>}
+      <CapacityUpgradeDialog open={upgradeOpen} onClose={()=>setUpgradeOpen(false)} subscription={capacity.data??null} kind="units"/>
       {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
         <div className="p-4 bg-card border rounded-lg">
@@ -136,7 +165,7 @@ export default function Units() {
       </div>
 
       {/* Actions Bar */}
-      <div className="flex flex-col sm:flex-row gap-4 mb-6">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap gap-4 mb-6">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
@@ -170,25 +199,39 @@ export default function Units() {
             <SelectItem value="maintenance">{t('units.maintenance')}</SelectItem>
           </SelectContent>
         </Select>
-        <Button onClick={() => setIsFormOpen(true)} className="gap-2">
+        {canImport&&<Button variant="outline" className="gap-2" onClick={()=>setBulkOpen(true)}><FileSpreadsheet className="h-4 w-4"/>Bulk Create Units</Button>}
+        <Button onClick={()=>void requestAdd()} disabled={checkingCapacity} className="gap-2">
           <Plus className="h-4 w-4" />
           {t('units.addUnit')}
         </Button>
       </div>
 
+      <div className="flex justify-end mb-3"><ViewModeToggle value={viewMode} onChange={setViewMode} /></div>
       {/* Units Grid */}
       {filteredUnits.length > 0 ? (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {filteredUnits.map((unit) => (
-            <UnitCard
-              key={unit.id}
-              unit={unit}
-              propertyName={getPropertyName(unit.propertyId).toString()}
-              onEdit={handleEdit}
-              onDelete={setDeletingUnit}
-            />
-          ))}
-        </div>
+        viewMode === 'list' ? (
+          <RecordListTable records={filteredUnits} getKey={unit=>unit.id}
+            columns={[
+              {key:'number',header:'Unit',render:unit=><span className="font-medium">{unit.unitNumber}</span>},
+              {key:'property',header:'Property',render:unit=>getPropertyName(unit.propertyId)},
+              {key:'type',header:'Type',render:unit=>unit.unitType === 'custom' ? unit.customUnitType || 'Custom' : unit.unitType.replaceAll('_',' ')},
+              {key:'floor',header:'Floor',render:unit=>formatUnitFloor(unit.unitFloor)},
+              {key:'rent',header:'Monthly Rent',render:unit=>`KES ${(Number(unit.monthlyRent)||0).toLocaleString('en-KE')}`},
+              {key:'deposit',header:'Deposit',render:unit=>`KES ${(Number(unit.deposit)||0).toLocaleString('en-KE')}`},
+              {key:'status',header:'Status',render:unit=><span className="capitalize">{unit.status.replaceAll('_',' ')}</span>},
+              {key:'meter',header:'Meter',render:unit=>unit.meterName||unit.meterId||'—'},
+            ]}
+            actions={unit=>[
+              {label:'Edit unit',onSelect:()=>handleEdit(unit)},
+              {label:'Delete unit',separatorBefore:true,destructive:true,onSelect:()=>setDeletingUnit(unit)}
+            ]}
+          />
+        ) : (
+          <div className="grid min-w-0 gap-4 grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))]">
+            {filteredUnits.map(unit=><UnitCard key={unit.id} unit={unit}
+              propertyName={getPropertyName(unit.propertyId)} onEdit={handleEdit} onDelete={setDeletingUnit}/>)}
+          </div>
+        )
       ) : (
         <div className="flex flex-col items-center justify-center py-16 text-center">
           <div className="p-4 bg-muted rounded-full mb-4">
@@ -201,7 +244,7 @@ export default function Units() {
               : 'Get started by adding your first unit'}
           </p>
           {!searchQuery && filterProperty === 'all' && filterStatus === 'all' && (
-            <Button onClick={() => setIsFormOpen(true)} className="gap-2">
+            <Button onClick={()=>void requestAdd()} disabled={checkingCapacity} className="gap-2">
               <Plus className="h-4 w-4" />
               {t('units.addUnit')}
             </Button>
@@ -209,6 +252,7 @@ export default function Units() {
         </div>
       )}
 
+      {canImport&&<BulkUnitDialog open={bulkOpen} onOpenChange={setBulkOpen} properties={properties} defaultPropertyId={filterProperty==='all'?undefined:filterProperty} onImported={async()=>{await Promise.all([refresh(),queryClient.invalidateQueries({queryKey:['water-meters']}),queryClient.invalidateQueries({queryKey:['meters']}),queryClient.invalidateQueries({queryKey:['bulk-unit-options']})]);}}/>}
       {/* Unit Form Dialog */}
     <UnitForm
   open={isFormOpen}

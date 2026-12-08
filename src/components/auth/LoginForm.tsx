@@ -10,13 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from 'sonner';
-import { Eye, EyeOff, Loader2, LogIn, UserCheck, Lock } from 'lucide-react';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { Eye, EyeOff, Loader2, LogIn, Lock, Fingerprint } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
   isAccountLocked,
@@ -26,13 +20,12 @@ import {
   getMaxAttempts,
 } from '@/services/loginSecurityService';
 import { loginService } from '@/api/service/login.service';
-
-const demoAccounts = [
-  { label: 'Super Admin', email: 'admin@demo.com', password: 'admin123' },
-  { label: 'Landlord', email: 'landlord@demo.com', password: 'landlord123' },
-  { label: 'Employee', email: 'employee@demo.com', password: 'employee123' },
-  { label: 'Tenant', email: 'tenant@demo.com', password: 'tenant123' },
-];
+import { passkeysEnabled, signInPasswordless, signInWithPasskey } from '@/lib/passkeys';
+import { GoogleSignIn } from '@/components/auth/GoogleSignIn';
+import { tokenService } from '@/services/tokenService';
+import { consumeUnlockDestination } from '@/services/sessionLock';
+import { jwtDecode } from 'jwt-decode';
+import type { JwtPayload } from '@/types/auth';
 
 const loginSchema = z.object({
   email: z.string().email('auth.emailInvalid'),
@@ -45,17 +38,19 @@ type LoginFormData = z.infer<typeof loginSchema>;
 interface LoginFormProps {
   onSwitchToRegister: () => void;
   onForgotPassword: () => void;
- onRequireOTP?: (email: string, redirect: string | null) => void;
+ onRequireOTP?: (email: string, redirect: string | null, rememberMe: boolean) => void;
   onAwaitingApproval?: (email: string, role: string) => void;
+  onForcePasswordChange?: (email: string) => void;
 }
 
 
 
-export function LoginForm({ onSwitchToRegister, onForgotPassword, onRequireOTP, onAwaitingApproval }: LoginFormProps) {
+export function LoginForm({ onSwitchToRegister, onForgotPassword, onRequireOTP, onAwaitingApproval, onForcePasswordChange }: LoginFormProps) {
   const { t } = useTranslation();
-  const { login, isLoading } = useAuth();
+  const { completeLogin, isLoading } = useAuth();
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [lockoutInfo, setLockoutInfo] = useState<{ locked: boolean; remainingMs: number }>({ locked: false, remainingMs: 0 });
   const [attemptsWarning, setAttemptsWarning] = useState<string | null>(null);
 
@@ -98,13 +93,6 @@ export function LoginForm({ onSwitchToRegister, onForgotPassword, onRequireOTP, 
     }
   }, [lockoutInfo.locked, emailValue]);
 
-  const fillDemoCredentials = (email: string, password: string) => {
-    setValue('email', email);
-    setValue('password', password);
-    setAttemptsWarning(null);
-    toast.success('Demo credentials filled');
-  };
-
   const onSubmit = async (data: LoginFormData) => {
   const lockStatus = isAccountLocked(data.email);
   if (lockStatus.locked) {
@@ -117,37 +105,73 @@ export function LoginForm({ onSwitchToRegister, onForgotPassword, onRequireOTP, 
 
   
 
+  setIsSubmitting(true);
   try {
     const res = await loginService({
   email: data.email,
   password: data.password,
 });
 
-console.log(res)
-
 // 🔐 MFA REQUIRED → STOP here
 if (res.mfaRequired) {
+  resetAttempts(data.email);
   toast.info("Verification required", {
     description: "A verification code has been sent to your email.",
   });
 
-  onRequireOTP?.(data.email, null);
+  onRequireOTP?.(data.email, null, data.rememberMe === true);
   return; // DO NOT continue
 }
 
-// 🚀 Normal login (TypeScript knows tokens exist here)
-localStorage.setItem("access_token", res.accessToken);
-localStorage.setItem("refresh_token", res.refreshToken);
+// Non-MFA users must use the same token store and auth context as MFA users.
+tokenService.setTokens({
+  accessToken: res.accessToken,
+  refreshToken: res.refreshToken,
+}, data.rememberMe === true);
+completeLogin(res.accessToken);
+resetAttempts(data.email);
 
+const jwt = jwtDecode<JwtPayload>(res.accessToken);
+const homeByRole: Record<string, string> = {
+  super_admin: "/admin-portal",
+  landlord: "/dashboard",
+  employee: "/employee-portal",
+  tenant: "/tenant-portal",
+};
+const destination = homeByRole[String(jwt.role).toLowerCase()];
+if (!destination) {
+  tokenService.clearTokens();
+  throw new Error("Unrecognized user role");
+}
+
+const restoredPath = consumeUnlockDestination(data.email, destination);
 toast.success(t("auth.loginSuccess"));
-navigate("/dashboard");
+navigate(restoredPath, { replace: true });
 
 
   } catch (err: any) {
+    const message = String(err?.message || "");
+    if (message.includes("Password change required")) {
+      onForcePasswordChange?.(data.email);
+      return;
+    }
+    // A mail service outage or access-policy denial is not a wrong password.
+    if (!message.includes("[HTTP 401]")) {
+      const friendlyMessage =
+        /email delivery|verification code|\[HTTP 503\]/i.test(message)
+          ? "We couldn't send your verification code. Please try again later or contact support."
+          : /\[HTTP 429\]/.test(message)
+            ? "Too many requests. Please try again in a few minutes."
+            : /\[HTTP 403\]/.test(message)
+              ? "Your account cannot sign in right now. Please contact your administrator."
+              : "Unable to sign in right now. Please try again later.";
+      toast.error("Sign-in unsuccessful", { description: friendlyMessage });
+      return;
+    }
     const result = recordFailedAttempt(data.email);
 
     if (result.locked) {
-      setLockoutInfo({ locked: true, remainingMs: 0* 5 * 1000 });
+      setLockoutInfo({ locked: true, remainingMs: 5 * 60 * 1000 });
       toast.error("Too many failed attempts. Account locked for 5 minutes.");
     } else {
       setAttemptsWarning(
@@ -155,12 +179,31 @@ navigate("/dashboard");
           result.attemptsRemaining !== 1 ? "s" : ""
         } remaining before lockout`
       );
-      toast.error(err.message || "Invalid credentials");
+      toast.error("Incorrect email or password. Please try again.");
     }
+  } finally {
+    setIsSubmitting(false);
   }
 };
 
 
+  const passwordlessLogin=async(withPassword=false)=>{
+    if(isSubmitting||isLoading||lockoutInfo.locked)return;
+    if(withPassword&&(!loginSchema.safeParse({email:watch('email'),password:watch('password')}).success))return;
+    setIsSubmitting(true);
+    try{
+      const tokens=withPassword?await signInWithPasskey(watch('email'),watch('password')):await signInPasswordless();
+      const jwt=jwtDecode<JwtPayload>(tokens.accessToken);
+      const homes:Record<string,string>={super_admin:'/admin-portal',landlord:'/dashboard',employee:'/employee-portal',tenant:'/tenant-portal'};
+      const home=homes[String(jwt.role).toLowerCase()];
+      if(!home)throw new Error('Unrecognized user role');
+      tokenService.setTokens(tokens,watch('rememberMe')===true);
+      completeLogin(tokens.accessToken);
+      navigate(consumeUnlockDestination(jwt.email||jwt.sub,home),{replace:true});
+      toast.success(t('auth.loginSuccess'));
+    }catch{toast.error('Passkey sign-in could not be completed. Use your existing sign-in method or assigned system identity.');}
+    finally{setIsSubmitting(false);}
+  };
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
 
@@ -191,7 +234,7 @@ navigate("/dashboard");
         <Input
           id="email"
           type="email"
-          placeholder="name@example.com"
+          placeholder="name@example.com" autoComplete="username"
           {...register('email')}
           className={errors.email ? 'border-destructive' : ''}
         />
@@ -216,7 +259,7 @@ navigate("/dashboard");
           <Input
             id="password"
             type={showPassword ? 'text' : 'password'}
-            placeholder="••••••••"
+            placeholder="••••••••" autoComplete="current-password"
             {...register('password')}
             className={errors.password ? 'border-destructive pr-10' : 'pr-10'}
           />
@@ -225,6 +268,7 @@ navigate("/dashboard");
             variant="ghost"
             size="icon"
             className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
+            aria-label={showPassword?"Hide password":"Show password"}
             onClick={() => setShowPassword(!showPassword)}
           >
             {showPassword ? (
@@ -240,18 +284,19 @@ navigate("/dashboard");
       </div>
 
       <div className="flex items-center space-x-2">
-        <Checkbox id="remember" {...register('rememberMe')} />
+        <Checkbox id="remember" checked={watch('rememberMe') === true} disabled={isSubmitting || isLoading} onCheckedChange={checked => setValue('rememberMe', checked === true, {shouldDirty:true})} />
         <Label htmlFor="remember" className="text-sm font-normal cursor-pointer">
           {t('auth.rememberMe')}
         </Label>
       </div>
 
+      <p className="text-xs text-muted-foreground">Keep me signed in after closing this browser. During verification you can separately choose to trust a private browser for future logins.</p>
       <div className="flex gap-2">
-        <Button type="submit" className="flex-1" disabled={isLoading || lockoutInfo.locked}>
-          {isLoading ? (
+        <Button type="submit" className="flex-1" disabled={isSubmitting || isLoading || lockoutInfo.locked}>
+          {isSubmitting || isLoading ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              {t('common.loading')}
+              Signing in…
             </>
           ) : (
             <>
@@ -260,24 +305,11 @@ navigate("/dashboard");
             </>
           )}
         </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="outline" size="icon" title="Demo Login">
-              <UserCheck className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {demoAccounts.map((account) => (
-              <DropdownMenuItem
-                key={account.email}
-                onClick={() => fillDemoCredentials(account.email, account.password)}
-              >
-                {account.label}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+
       </div>
+
+      {passkeysEnabled&&<Button variant="outline" className="w-full" type="button" disabled={isSubmitting||isLoading} onClick={()=>void passwordlessLogin(!!emailValue&&!!watch('password'))}><Fingerprint className="h-5 w-5"/> {emailValue&&watch('password')?'Sign in with password + passkey':'Sign in with a passkey'}</Button>}
+      <GoogleSignIn onRequireOTP={email => onRequireOTP?.(email, null, watch('rememberMe') === true)} />
 
       <p className="text-center text-sm text-muted-foreground">
         {t('auth.noAccount')}{' '}

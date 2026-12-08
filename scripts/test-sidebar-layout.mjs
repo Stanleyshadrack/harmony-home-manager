@@ -1,0 +1,13 @@
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import ts from 'typescript';
+const read = path => readFile(new URL('../'+path,import.meta.url),'utf8');
+const source = await read('src/utils/sidebarPreferences.ts');
+const js = ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {readSidebarPreference,sidebarPreferenceCookie,DESKTOP_MEDIA_QUERY}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+test('collapsed desktop state survives a remount',()=>assert.equal(readSidebarPreference('theme=dark; sidebar:state=false; other=1'),false));
+test('expanded preference and missing or malformed cookie use safe defaults',()=>{assert.equal(readSidebarPreference('sidebar:state=true',false),true);assert.equal(readSidebarPreference('other=1',false),false);assert.equal(readSidebarPreference('sidebar:state=invalid'),true);assert.equal(readSidebarPreference('other_sidebar:state=false'),true);});
+test('preference is shared across routes',()=>assert.match(sidebarPreferenceCookie(false),/^sidebar:state=false; path=\/; max-age=604800; SameSite=Lax$/));
+test('mobile detection uses the CSS breakpoint and no delayed innerWidth check',async()=>{assert.equal(DESKTOP_MEDIA_QUERY,'(min-width: 768px)');const c=await read('src/hooks/use-mobile.tsx');assert.match(c,/useSyncExternalStore/);assert.doesNotMatch(c,/innerWidth/);});
+test('unit grid follows available container width rather than viewport breakpoints',async()=>{const c=await read('src/pages/Units.tsx');assert.ok(c.includes('repeat(auto-fill,minmax(min(100%,17rem),1fr))'));const card=await read('src/components/units/UnitCard.tsx');assert.ok(card.includes('whitespace-nowrap'));assert.ok(card.includes('[overflow-wrap:anywhere]'));});

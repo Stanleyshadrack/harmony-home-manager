@@ -12,7 +12,7 @@ interface StrengthCriteria {
 }
 
 const criteria: StrengthCriteria[] = [
-  { label: "At least 8 characters", test: (p) => p.length >= 8 },
+  { label: "At least 12 characters", test: (p) => p.length >= 12 },
   { label: "Contains uppercase letter", test: (p) => /[A-Z]/.test(p) },
   { label: "Contains lowercase letter", test: (p) => /[a-z]/.test(p) },
   { label: "Contains number", test: (p) => /\d/.test(p) },
@@ -40,7 +40,10 @@ export function PasswordStrengthIndicator({
 
   if (!safePassword) return null; // ✅ render only when typing
 
+  const validLength = safePassword.length >= 12 && new TextEncoder().encode(safePassword).length <= 72 && safePassword.trim().length > 0;
+
   const getStrengthLabel = () => {
+    if (!validLength) return { label: "Does not meet requirements", color: "text-destructive" };
     if (score <= 2) return { label: "Weak", color: "text-destructive" };
     if (score === 3) return { label: "Fair", color: "text-warning" };
     if (score === 4) return { label: "Good", color: "text-primary" };
@@ -49,6 +52,7 @@ export function PasswordStrengthIndicator({
 
   const getBarColor = (index: number) => {
     if (index >= score) return "bg-muted";
+    if (!validLength) return "bg-destructive";
     if (score <= 2) return "bg-destructive";
     if (score === 3) return "bg-warning";
     if (score === 4) return "bg-primary";
@@ -79,6 +83,8 @@ export function PasswordStrengthIndicator({
         </div>
       </div>
 
+      <p className={cn("text-xs", validLength ? "text-success" : "text-muted-foreground")} role="status">{validLength ? "Meets password requirements. Strong is sufficient; no higher rating is required." : "Use at least 12 characters and no more than 72 UTF-8 bytes."}</p>
+      <p className="text-xs text-muted-foreground">Character variety is recommended, not mandatory.</p>
       {/* Criteria */}
       <ul className="space-y-1">
         {results.map((criterion) => (

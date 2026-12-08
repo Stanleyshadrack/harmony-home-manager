@@ -4,15 +4,15 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Separator } from '@/components/ui/separator';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Send, User, Wrench, Building2 } from 'lucide-react';
 import type { MaintenanceRequest } from '@/types/maintenance';
 
 interface MaintenanceDetailProps {
   request: MaintenanceRequest;
-  onAddNote: (content: string) => void;
+  onAddNote: (content: string) => Promise<void>;
   onClose: () => void;
+  onTenantDecision?: (accepted: boolean, reason?: string) => Promise<void>;
 }
 
 const priorityColors: Record<MaintenanceRequest['priority'], string> = {
@@ -26,7 +26,9 @@ const statusColors: Record<MaintenanceRequest['status'], string> = {
   pending: 'bg-warning/10 text-warning border-warning/20',
   assigned: 'bg-info/10 text-info border-info/20',
   in_progress: 'bg-primary/10 text-primary border-primary/20',
-  resolved: 'bg-success/10 text-success border-success/20',
+  resolved: 'bg-warning/10 text-warning border-warning/20',
+  reopened: 'bg-destructive/10 text-destructive border-destructive/20',
+  confirmed: 'bg-success/10 text-success border-success/20',
   cancelled: 'bg-muted text-muted-foreground',
 };
 
@@ -34,11 +36,35 @@ const roleIcons = {
   landlord: Building2,
   employee: Wrench,
   tenant: User,
+  system: Wrench,
+  super_admin: Building2,
 };
 
-export function MaintenanceDetail({ request, onAddNote, onClose }: MaintenanceDetailProps) {
+export function MaintenanceDetail({ request, onAddNote, onClose, onTenantDecision }: MaintenanceDetailProps) {
   const { t } = useTranslation();
   const [noteContent, setNoteContent] = useState('');
+  const [sendingNote, setSendingNote] = useState(false);
+  const [tenantReason, setTenantReason] = useState('');
+  const [decisionPending, setDecisionPending] = useState(false);
+  const [decisionError, setDecisionError] = useState('');
+
+  const submitTenantDecision = async (accepted: boolean) => {
+    if (!onTenantDecision || decisionPending) return;
+    if (!accepted && !tenantReason.trim()) {
+      setDecisionError('Please explain why the issue is not resolved.');
+      return;
+    }
+    setDecisionPending(true);
+    setDecisionError('');
+    try {
+      await onTenantDecision(accepted, tenantReason.trim() || undefined);
+      setTenantReason('');
+    } catch (error) {
+      setDecisionError(error instanceof Error ? error.message : 'Unable to submit your decision');
+    } finally {
+      setDecisionPending(false);
+    }
+  };
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString('en-US', {
@@ -50,49 +76,56 @@ export function MaintenanceDetail({ request, onAddNote, onClose }: MaintenanceDe
     });
   };
 
-  const handleSendNote = () => {
-    if (noteContent.trim()) {
-      onAddNote(noteContent.trim());
+  const handleSendNote = async () => {
+    if (!noteContent.trim() || sendingNote) return;
+    setSendingNote(true);
+    try {
+      await onAddNote(noteContent.trim());
       setNoteContent('');
-    }
+    } catch {
+      // Keep the text available to retry, and let parent show the API error.
+    } finally { setSendingNote(false); }
   };
 
   return (
-    <div className="flex flex-col h-full max-h-[80vh]">
+    <div className="w-full min-w-0 max-w-full space-y-4 overflow-x-hidden pb-4">
       {/* Header */}
       <div className="space-y-4 pb-4">
-        <div className="flex items-start justify-between">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-lg font-semibold">{request.ticketNumber}</h3>
+            <h3 className="text-lg font-semibold break-all">{request.ticketNumber}</h3>
             <p className="text-sm text-muted-foreground capitalize">{request.category}</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex min-w-0 flex-wrap gap-2">
             <Badge variant="outline" className={priorityColors[request.priority]}>
               {t(`maintenance.${request.priority}`)}
             </Badge>
-            <Badge variant="outline" className={statusColors[request.status]}>
-              {t(`maintenance.${request.status === 'in_progress' ? 'inProgress' : request.status}`)}
+            <Badge variant="outline" className={`${statusColors[request.status]} max-w-full whitespace-normal break-words text-left leading-relaxed`}>
+              {request.status === 'resolved' ? 'Awaiting Tenant Confirmation'
+                : request.status === 'reopened' ? 'Reopened'
+                : request.status === 'confirmed' ? 'Confirmed / Closed'
+                : t(`maintenance.${request.status === 'in_progress' ? 'inProgress' : request.status}`)}
             </Badge>
           </div>
         </div>
 
         <div>
-          <h4 className="font-medium">{request.title}</h4>
-          <p className="text-sm text-muted-foreground mt-1">{request.description}</p>
+          <h4 className="font-medium break-words">{request.title}</h4>
+          <p className="text-sm text-muted-foreground mt-1 whitespace-pre-wrap break-words">{request.description}</p>
         </div>
 
-        <div className="grid grid-cols-2 gap-4 text-sm">
+        <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 sm:gap-4">
           <div>
             <span className="text-muted-foreground">Property:</span>
-            <p className="font-medium">{request.propertyName}</p>
+            <p className="font-medium break-words">{request.propertyName}</p>
           </div>
           <div>
             <span className="text-muted-foreground">Unit:</span>
-            <p className="font-medium">{request.unitNumber}</p>
+            <p className="font-medium break-words">{request.unitNumber}</p>
           </div>
           <div>
             <span className="text-muted-foreground">Tenant:</span>
-            <p className="font-medium">{request.tenantName}</p>
+            <p className="font-medium break-words">{request.tenantName}</p>
           </div>
           <div>
             <span className="text-muted-foreground">Created:</span>
@@ -103,10 +136,10 @@ export function MaintenanceDetail({ request, onAddNote, onClose }: MaintenanceDe
         {request.assignedToName && (
           <>
             <Separator />
-            <div className="grid grid-cols-2 gap-4 text-sm">
+            <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 sm:gap-4">
               <div>
                 <span className="text-muted-foreground">{t('maintenance.assignedTo')}:</span>
-                <p className="font-medium">{request.assignedToName}</p>
+                <p className="font-medium break-words">{request.assignedToName}</p>
               </div>
               {request.scheduledDate && (
                 <div>
@@ -131,13 +164,35 @@ export function MaintenanceDetail({ request, onAddNote, onClose }: MaintenanceDe
         )}
       </div>
 
+      {onTenantDecision && request.status === 'resolved' && (
+        <div className="mt-4 space-y-3 rounded-lg border p-3 sm:p-4">
+          <p className="font-medium">Confirm the maintenance repair</p>
+          <p className="text-sm text-muted-foreground">
+            The employee has marked the repair resolved. Confirm it is fixed to close the request,
+            or reject it to send the issue back for further work.
+          </p>
+          <Textarea value={tenantReason} onChange={event => setTenantReason(event.target.value)}
+            maxLength={2000} className="min-h-24 w-full resize-y" placeholder="Reason if the problem is not fixed (required for rejection)" />
+          {decisionError && <p role="alert" className="text-sm text-destructive">{decisionError}</p>}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <Button className="w-full whitespace-normal" disabled={decisionPending} onClick={() => void submitTenantDecision(true)}>
+              Confirm Repair & Close
+            </Button>
+            <Button className="w-full whitespace-normal" variant="destructive" disabled={decisionPending || !tenantReason.trim()}
+              onClick={() => void submitTenantDecision(false)}>
+              Not Fixed — Reopen
+            </Button>
+          </div>
+        </div>
+      )}
+
       <Separator />
 
       {/* Notes Section */}
-      <div className="flex-1 flex flex-col min-h-0 pt-4">
+      <div className="pt-4">
         <h4 className="font-medium mb-3">Activity & Notes</h4>
         
-        <ScrollArea className="flex-1 pr-4">
+        <div className="space-y-2">
           {request.notes.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-8">
               No notes yet. Add a note below.
@@ -145,22 +200,22 @@ export function MaintenanceDetail({ request, onAddNote, onClose }: MaintenanceDe
           ) : (
             <div className="space-y-4">
               {request.notes.map((note) => {
-                const RoleIcon = roleIcons[note.userRole];
+                const RoleIcon = roleIcons[note.userRole] || Wrench;
                 return (
                   <div key={note.id} className="flex gap-3">
-                    <Avatar className="h-8 w-8">
+                    <Avatar className="h-8 w-8 shrink-0">
                       <AvatarFallback className="bg-primary/10 text-primary">
                         <RoleIcon className="h-4 w-4" />
                       </AvatarFallback>
                     </Avatar>
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium text-sm">{note.userName}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="font-medium text-sm break-words">{note.userName}</span>
                         <span className="text-xs text-muted-foreground capitalize">
                           ({note.userRole})
                         </span>
                       </div>
-                      <p className="text-sm mt-1">{note.content}</p>
+                      <p className="text-sm mt-1 whitespace-pre-wrap break-words">{note.content}</p>
                       <p className="text-xs text-muted-foreground mt-1">
                         {formatDate(note.createdAt)}
                       </p>
@@ -170,7 +225,7 @@ export function MaintenanceDetail({ request, onAddNote, onClose }: MaintenanceDe
               })}
             </div>
           )}
-        </ScrollArea>
+        </div>
 
         {/* Add Note */}
         <div className="flex gap-2 pt-4 mt-4 border-t">
@@ -178,12 +233,13 @@ export function MaintenanceDetail({ request, onAddNote, onClose }: MaintenanceDe
             placeholder="Add a note..."
             value={noteContent}
             onChange={(e) => setNoteContent(e.target.value)}
-            className="min-h-[60px]"
+            className="min-h-[60px] min-w-0 flex-1 resize-y"
           />
           <Button
+            className="shrink-0"
             size="icon"
-            onClick={handleSendNote}
-            disabled={!noteContent.trim()}
+            onClick={() => void handleSendNote()}
+            disabled={!noteContent.trim() || sendingNote}
           >
             <Send className="h-4 w-4" />
           </Button>

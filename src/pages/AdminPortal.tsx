@@ -1,9 +1,14 @@
+import { ViewModeToggle, useViewMode } from '@/components/ui/view-mode-toggle';
+import { ResponsiveTableView } from '@/components/ui/responsive-table-view';
 import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { PropertyApi } from '@/api/service/add.apartments.service.api';
 import { useTranslation } from 'react-i18next';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { useApprovals } from "@/hooks/useApprovals";
+import { TenantWorkflowApprovals } from '@/components/tenants/TenantWorkflowApprovals';
 import { Approval } from "@/api/dto/approval.dto";
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -55,37 +60,38 @@ import {
   User,
   Lock,
   Key,
-  Edit,
   CreditCard,
   Mail,
-  RefreshCw,
 } from 'lucide-react';
-import { useProperties } from '@/hooks/useProperties';
+import { useProperties, useUnits } from '@/hooks/useProperties';
 import { useTenants } from '@/hooks/useTenants';
 import { useBilling } from '@/hooks/useBilling';
 import { useInAppNotifications } from '@/hooks/useInAppNotifications';
 import { useLandlords } from '@/hooks/useLandlords';
-import { getAuditLogs, getActivitySummary } from '@/services/auditService';
+import { apiRequest } from '@/api/https';
+import { type AuditRecord, actorLabel, auditIdentity, actionLabel } from '@/lib/auditRecords';
+import { Link } from 'react-router-dom';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
-import { LandlordForm } from '@/components/admin/LandlordForm';
 import { SystemLockControl } from '@/components/admin/SystemLockControl';
+import { CompanyManagement } from '@/components/admin/CompanyManagement';
+import { SubscriptionAdministration } from '@/components/admin/SubscriptionAdministration';
+import { useSearchParams } from 'react-router-dom';
 import { UserPasswordReset } from '@/components/admin/UserPasswordReset';
 import { BulkEmailForm } from '@/components/admin/BulkEmailForm';
-import { SubscriptionRenewalDialog } from '@/components/landlords/SubscriptionRenewalDialog';
-import { sendSubscriptionRenewalConfirmationEmail, sendUserInvitationEmail } from '@/services/adminEmailService';
 import { InviteUserDialog } from '@/components/admin/InviteUserDialog';
-import { useInvitations } from '@/hooks/useInvitations';
 import { AssignPropertiesDialog } from '@/components/properties/AssignPropertiesDialog';
 import { LandlordTypes } from '@/types/LandlordTypes';
-import { SubscriptionPlan } from '@/api/dto/SubscriptionResponse';
 
 export default function AdminPortal() {
+  const [viewMode, setViewMode] = useViewMode('admin-portal', 'list');
   const { t } = useTranslation();
   const { toast } = useToast();
-  const { properties } = useProperties();
+  const queryClient = useQueryClient();
+  const { properties, loadError: propertyLoadError } = useProperties();
+  const { units, loadError: unitsLoadError } = useUnits();
   const { tenants } = useTenants();
-  const { invoices, payments } = useBilling();
+  const { invoices, payments, loadError: billingLoadError } = useBilling();
   const { user } = useAuth();
   const [showApprovalDetails, setShowApprovalDetails] = useState(false);
   const {
@@ -98,49 +104,27 @@ export default function AdminPortal() {
   const {
     landlords,
     subscriptionPlans,
-    addLandlord,
     updateLandlord,
-    suspendLandlord,
-    activateLandlord,
-    updateSubscription,
     isSubscriptionExpired,
-    renewSubscription,
-    getDaysUntilExpiration,
     getExpiredSubscriptions,
   } = useLandlords();
   
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [params]=useSearchParams();
+  const [activeTab, setActiveTab] = useState(params.get('tab')==='subscriptions'?'subscriptions':'dashboard');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedLandlord, setSelectedLandlord] = useState<LandlordTypes  | null>(null);
   const [showLandlordDialog, setShowLandlordDialog] = useState(false);
-  const [showLandlordForm, setShowLandlordForm] = useState(false);
-  const [landlordFormMode, setLandlordFormMode] = useState<'add' | 'edit'>('add');
 const [selectedApproval, setSelectedApproval] = useState<Approval | null>(null);
 const [approvalLoading, setApprovalLoading] = useState(false);
   const [showRejectDialog, setShowRejectDialog] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');
-  const [showRenewalDialog, setShowRenewalDialog] = useState(false);
-  const [renewalLandlord, setRenewalLandlord] = useState<LandlordTypes  | null>(null);
   const [showInviteDialog, setShowInviteDialog] = useState(false);
+  const [inviteStartRole, setInviteStartRole] = useState<'TENANT' | 'LANDLORD'>('TENANT');
    const [showAssignPropertiesDialog, setShowAssignPropertiesDialog] = useState(false);
   const [assignPropertiesLandlord, setAssignPropertiesLandlord] = useState<LandlordTypes  | null>(null);
-  // Track property assignments per landlord (landlordId -> propertyId[])
-  const [propertyAssignments, setPropertyAssignments] = useState<Record<string, string[]>>(() => {
-    try {
-      const stored = localStorage.getItem('property_assignments');
-      return stored ? JSON.parse(stored) : {
-        '1': ['1', '2'],
-        '2': ['3'],
-      };
-    } catch {
-      return {};
-    }
-  });
-
-  const { createInvitation, invitations, getPendingInvitations } = useInvitations();
-
-  const auditLogs = getAuditLogs();
-  const activitySummary = getActivitySummary();
+  const auditQuery=useQuery({queryKey:['admin-audit-records',user?.id],queryFn:()=>apiRequest<null,{content:AuditRecord[];totalElements:number}>({path:'/api/audit-logs/mine?page=0&size=50',method:'GET'}),enabled:user?.role==='super_admin',retry:false,refetchInterval:60000});
+  const auditLogs=auditQuery.data?.content??[];
+  const activitySummary={bySeverity:{info:auditLogs.filter(l=>(l.severity||'INFO').toLowerCase()==='info').length,warning:auditLogs.filter(l=>l.severity?.toLowerCase()==='warning').length,critical:auditLogs.filter(l=>l.severity?.toLowerCase()==='critical').length}};
 
 
   // const inviteUser = 
@@ -150,8 +134,13 @@ const [approvalLoading, setApprovalLoading] = useState(false);
   const totalLandlords = landlords.length;
   const activeLandlords = landlords.filter((l) => l.status === 'active').length;
   const totalProperties = properties.length;
-  const totalUnits = landlords.reduce((sum, l) => sum + l.currentUnits, 0);
-  const expiredSubscriptions = getExpiredSubscriptions();
+  const totalUnits = units.length;
+  // A subscription belongs to a company, so do not count it once per landlord.
+  const expiredSubscriptions = getExpiredSubscriptions().filter(
+    (landlord, index, all) => all.findIndex(other =>
+      (other.companyId ?? other.company ?? other.id) === (landlord.companyId ?? landlord.company ?? landlord.id)
+    ) === index
+  );
 
   const filteredLandlords = landlords.filter(
     (l) =>
@@ -164,117 +153,53 @@ const [approvalLoading, setApprovalLoading] = useState(false);
     setShowLandlordDialog(true);
   };
 
-  const handleEditLandlord = (landlord: LandlordTypes ) => {
-    setSelectedLandlord(landlord);
-    setLandlordFormMode('edit');
-    setShowLandlordForm(true);
-  };
-
+  // New landlords must be invited with an existing company.
   const handleAddLandlord = () => {
-    setSelectedLandlord(null);
-    setLandlordFormMode('add');
-    setShowLandlordForm(true);
+    setInviteStartRole('LANDLORD');
+    setShowInviteDialog(true);
   };
 
-  const handleLandlordFormSubmit = (data: any) => {
-    if (landlordFormMode === 'add') {
-      addLandlord({
-        ...data,
-        status: 'active',
-        subscriptionStartDate: new Date().toISOString(),
-      });
-      toast({
-        title: 'Landlord Added',
-        description: `${data.firstName} ${data.lastName} has been added successfully.`,
-      });
-    } else if (selectedLandlord) {
-      updateLandlord(selectedLandlord.id, data);
-      toast({
-        title: 'Landlord Updated',
-        description: `${data.firstName} ${data.lastName}'s profile has been updated.`,
-      });
-    }
-    setShowLandlordForm(false);
-  };
-
-  const handleSuspendLandlord = (id: number) => {
-    suspendLandlord(Number(id));
-    toast({
-      title: 'Landlord Suspended',
-      description: 'The landlord account has been suspended.',
-    });
-  };
-
-  const handleActivateLandlord = (id: number) => {
-    activateLandlord(Number(id));
-    toast({
-      title: 'Landlord Activated',
-      description: 'The landlord account has been activated.',
-    });
-  };
-
-  const handleOpenRenewalDialog = (landlord: LandlordTypes ) => {
-    setRenewalLandlord(landlord);
-    setShowRenewalDialog(true);
-  };
-
- const handleRenewSubscription = async (
-  plan: string,
-  paymentData: any
-) => {
-  if (!renewalLandlord) return;
-
-  const landlordId = renewalLandlord.id;
-
-  const landlord = landlords.find(l => l.id === landlordId);
-  if (!landlord) return;
-
-  const planDetails = subscriptionPlans.find(p => p.id === plan);
-
-  // Process renewal
- await updateSubscription(
-  landlordId,
-  plan as SubscriptionPlan,
-  "MONTHLY"
-);
-
-  // Send confirmation email
-  await sendSubscriptionRenewalConfirmationEmail({
-    landlordName: `${landlord.firstName} ${landlord.lastName}`,
-    landlordEmail: landlord.email,
-    planName: planDetails?.name || plan,
-    amount: (planDetails?.price || 0) * 12,
-    newExpirationDate: new Date(
-      Date.now() + 365 * 24 * 60 * 60 * 1000
-    ).toISOString(),
-    transactionId: `TXN-${Date.now()}`,
-  });
-
-  setShowRenewalDialog(false);
-  setRenewalLandlord(null);
-};
-  
   // Handle property assignment
   const handleOpenAssignProperties = (landlord: LandlordTypes ) => {
     setAssignPropertiesLandlord(landlord);
     setShowAssignPropertiesDialog(true);
   };
-  const handleSavePropertyAssignment = (landlordId: string, propertyIds: string[]) => {
-    const updated = { ...propertyAssignments, [landlordId]: propertyIds };
-    setPropertyAssignments(updated);
-    localStorage.setItem('property_assignments', JSON.stringify(updated));
-    
-    // Update landlord's currentProperties count
-    updateLandlord(Number(landlordId), {
-  currentProperties: propertyIds.length
-});
-    toast({
-      title: 'Properties Assigned',
-      description: `${propertyIds.length} property(ies) assigned successfully.`,
-    });
-  };
+  // Persist assignments in PostgreSQL through the property API,
+  // never browser storage. The company is authoritative.
   const getAssignedPropertyIds = (landlordId: string): string[] => {
-    return propertyAssignments[landlordId] || [];
+    const id = Number(landlordId);
+    return properties.filter(p => (p.landlordIds ?? []).includes(id)).map(p => p.id);
+  };
+
+  const handleSavePropertyAssignment = async (landlordId: string, propertyIds: string[]): Promise<void> => {
+    const landlord = landlords.find(l => String(l.id) === landlordId);
+    if (!landlord || landlord.companyId == null) {
+      throw new Error('This landlord must be attached to a company before assigning properties.');
+    }
+    const owned = properties.filter(p => p.companyId === landlord.companyId);
+    const allowedIds = new Set(owned.map(p => p.id));
+    if (propertyIds.some(id => !allowedIds.has(id))) {
+      throw new Error('You can only assign properties belonging to the landlord company.');
+    }
+
+    const previousIds = new Set(getAssignedPropertyIds(landlordId));
+    const selectedIds = new Set(propertyIds);
+    const additions = [...selectedIds].filter(id => !previousIds.has(id));
+    const removals = [...previousIds].filter(id => !selectedIds.has(id));
+
+    try {
+      for (const id of additions) {
+        await PropertyApi.assignLandlord(Number(id), Number(landlordId));
+      }
+      for (const id of removals) {
+        await PropertyApi.unassignLandlord(Number(id), Number(landlordId));
+      }
+      updateLandlord(Number(landlordId), { currentProperties: propertyIds.length });
+      toast({ title: 'Properties Assigned', description: 'Company-scoped assignments saved successfully.' });
+    } finally {
+      // Refresh after success or a partial API failure; browser state is not authoritative.
+      await queryClient.invalidateQueries({ queryKey: ['properties'] });
+    }
   };
 
   // Recipient groups for bulk email
@@ -285,7 +210,6 @@ const [approvalLoading, setApprovalLoading] = useState(false);
     { id: 'active_landlords', label: 'Active Landlords', icon: <CheckCircle className="h-4 w-4" />, count: activeLandlords },
   ];
 
-  const { addNotification } = useInAppNotifications();
 
   const handleRejectApproval = async () => {
   if (!selectedApproval || !rejectionReason.trim()) return;
@@ -310,8 +234,11 @@ const [approvalLoading, setApprovalLoading] = useState(false);
     }).format(amount);
   };
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
+  const formatDate = (dateString?: string | null) => {
+    if (!dateString) return 'Not available';
+    const parsed = new Date(dateString);
+    if (Number.isNaN(parsed.getTime())) return 'Not available';
+    return parsed.toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
@@ -334,19 +261,29 @@ const [approvalLoading, setApprovalLoading] = useState(false);
       breadcrumbs={[{ label: 'Super Admin Portal' }]}
       title="Super Admin Portal"
     >
-      <div className="space-y-6">
+      <div className="space-y-5">
+        {(propertyLoadError || unitsLoadError || billingLoadError) && (
+          <div role="alert" className="rounded-lg border border-destructive/50 p-3 text-sm text-destructive">
+            Platform totals are incomplete because some API requests failed.
+            {propertyLoadError && <p>Properties: {propertyLoadError}</p>}
+            {unitsLoadError && <p>Units: {unitsLoadError}</p>}
+            {billingLoadError && <p>Billing: {billingLoadError}</p>}
+          </div>
+        )}
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold">Platform Administration</h1>
-            <p className="text-muted-foreground">
-              Manage landlords, system settings, and user accounts
+            <h1 className="text-2xl font-bold">{activeTab === 'dashboard' ? 'Platform Overview' : 'Platform Administration'}</h1>
+            <p className="text-muted-foreground text-sm">
+              {activeTab === 'dashboard'
+                ? 'Portfolio performance and activity across the platform'
+                : 'Manage companies, people, access and platform settings'}
             </p>
           </div>
           <div className="flex items-center gap-2">
 
 
-            <Button onClick={() => setShowInviteDialog(true)}>
+            <Button onClick={() => { setInviteStartRole('TENANT'); setShowInviteDialog(true); }}>
               <UserPlus className="h-4 w-4 mr-2" />
               Invite User
             </Button>
@@ -358,7 +295,8 @@ const [approvalLoading, setApprovalLoading] = useState(false);
           </div>
         </div>
 
-        {/* Platform Stats */}
+        {/* Keep global KPIs on Overview only; each management tab owns its metrics. */}
+        {activeTab === 'dashboard' && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
           <Card>
             <CardContent className="p-4">
@@ -425,54 +363,39 @@ const [approvalLoading, setApprovalLoading] = useState(false);
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground">Audit Events</p>
-                  <p className="text-xl font-bold">{auditLogs.length}</p>
+                  <p className="text-xl font-bold">{auditQuery.isError?'—':auditQuery.data?.totalElements??'—'}</p>
                 </div>
               </div>
             </CardContent>
           </Card>
         </div>
+        )}
 
         {/* Main Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-          <TabsList className="grid w-full grid-cols-8">
-            <TabsTrigger value="dashboard" className="flex items-center gap-2">
-              <LayoutDashboard className="h-4 w-4" />
-              <span className="hidden sm:inline">Overview</span>
-            </TabsTrigger>
-            <TabsTrigger value="approvals" className="flex items-center gap-2 relative">
-              <UserCheck className="h-4 w-4" />
-              <span className="hidden sm:inline">Approvals</span>
-              {pendingCount > 0 && (
-                <span className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-destructive text-destructive-foreground text-xs flex items-center justify-center">
-                  {pendingCount}
-                </span>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="landlords" className="flex items-center gap-2">
-              <Users className="h-4 w-4" />
-              <span className="hidden sm:inline">Landlords</span>
-            </TabsTrigger>
-            <TabsTrigger value="users" className="flex items-center gap-2">
-              <Key className="h-4 w-4" />
-              <span className="hidden sm:inline">Users</span>
-            </TabsTrigger>
-            <TabsTrigger value="announcements" className="flex items-center gap-2">
-              <Mail className="h-4 w-4" />
-              <span className="hidden sm:inline">Emails</span>
-            </TabsTrigger>
-            <TabsTrigger value="system" className="flex items-center gap-2">
-              <Lock className="h-4 w-4" />
-              <span className="hidden sm:inline">System</span>
-            </TabsTrigger>
-            <TabsTrigger value="audit" className="flex items-center gap-2">
-              <Shield className="h-4 w-4" />
-              <span className="hidden sm:inline">Audit</span>
-            </TabsTrigger>
-            <TabsTrigger value="settings" className="flex items-center gap-2">
-              <Settings className="h-4 w-4" />
-              <span className="hidden sm:inline">Settings</span>
-            </TabsTrigger>
-          </TabsList>
+          <div className="min-w-0 w-full overflow-x-auto pb-1" role="region" aria-label="Admin portal sections" tabIndex={0}>
+            <TabsList aria-label="Admin portal navigation" className="flex h-auto min-h-11 w-max min-w-full items-center justify-start gap-1 rounded-lg p-1">
+              {([
+                {value:'dashboard', label:'Overview', icon:LayoutDashboard},
+                {value:'approvals', label:'Approvals', icon:UserCheck},
+                {value:'companies', label:'Companies', icon:Building2},
+                {value:'landlords', label:'Landlords', icon:User},
+                {value:'users', label:'Users', icon:Users},
+                {value:'announcements', label:'Emails', icon:Mail},
+                {value:'system', label:'System', icon:Activity},
+                {value:'audit', label:'Audit', icon:Shield},
+                {value:'settings', label:'Settings', icon:Settings},
+              ] as const).map(({value,label,icon:Icon})=>(
+                <TabsTrigger key={value} value={value} className="flex min-h-10 min-w-max flex-[1_0_auto] items-center justify-center gap-2 rounded-md px-2.5 py-2 text-sm">
+                  <Icon aria-hidden="true" strokeWidth={1.8} className="h-[18px] w-[18px] shrink-0" />
+                  <span className="whitespace-nowrap">{label}</span>
+                  {value==='approvals' && pendingCount>0 && (
+                    <span aria-label={pendingCount+' pending approvals'} className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-destructive px-1 text-[11px] font-medium tabular-nums text-destructive-foreground">{pendingCount}</span>
+                  )}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
 
           {/* Dashboard Tab */}
           <TabsContent value="dashboard" className="space-y-4">
@@ -486,7 +409,7 @@ const [approvalLoading, setApprovalLoading] = useState(false);
                   {landlords.slice(0, 5).map((landlord) => (
                     <div
                       key={landlord.id}
-                      className="flex items-center justify-between p-3 bg-muted/50 rounded-lg"
+                      className="flex flex-wrap items-start justify-between gap-3 p-3 bg-muted/50 rounded-lg"
                     >
                       <div className="flex items-center gap-3">
                         <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold">
@@ -526,7 +449,7 @@ const [approvalLoading, setApprovalLoading] = useState(false);
               {/* Activity Summary */}
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-lg">Activity Summary</CardTitle>
+                  <CardTitle className="text-lg">Recent Activity Summary</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="grid grid-cols-3 gap-4">
@@ -551,13 +474,13 @@ const [approvalLoading, setApprovalLoading] = useState(false);
                         key={log.id}
                         className="flex items-center justify-between text-sm py-2 border-b last:border-0"
                       >
-                        <span className="text-muted-foreground">{log.action}</span>
+                        <span className="text-muted-foreground">{actionLabel(log.action)} · {auditIdentity(log)}</span>
                         <Badge variant="outline" className="text-xs">
                           {log.severity}
                         </Badge>
                       </div>
                     ))}
-                    {auditLogs.length === 0 && (
+                    {!auditQuery.isLoading&&!auditQuery.isError&&auditLogs.length === 0 && (
                       <p className="text-center text-muted-foreground py-4">No recent activity</p>
                     )}
                   </div>
@@ -589,7 +512,7 @@ const [approvalLoading, setApprovalLoading] = useState(false);
                       <div className="flex items-center gap-3 p-3 bg-warning/5 border border-warning/20 rounded-lg">
                         <CreditCard className="h-5 w-5 text-warning" />
                         <div>
-                          <p className="font-medium">Expired Subscriptions</p>
+                          <p className="font-medium">Expired Company Subscriptions</p>
                           <p className="text-sm text-muted-foreground">
                             {expiredSubscriptions.length} subscription(s) have expired
                           </p>
@@ -613,6 +536,7 @@ const [approvalLoading, setApprovalLoading] = useState(false);
 
           {/* Approvals Tab */}
           <TabsContent value="approvals" className="space-y-4">
+            <TenantWorkflowApprovals />
   <div className="flex items-center justify-between">
     <div>
       <h2 className="text-xl font-semibold">Approvals</h2>
@@ -628,9 +552,10 @@ const [approvalLoading, setApprovalLoading] = useState(false);
     )}
   </div>
 
-  {approvals.filter(a => a.status === "PENDING").length > 0 ? (
+  {approvals.filter(a => a.status === "PENDING" && !["TENANT", "LEASE", "DOCUMENT"].includes(a.type)).length > 0 ? (
     <Card>
-      <Table>
+      <div className="flex justify-end p-3"><ViewModeToggle value={viewMode} onChange={setViewMode} /></div>
+              <ResponsiveTableView mode={viewMode}><Table>
         <TableHeader>
           <TableRow>
             <TableHead>Type</TableHead>
@@ -643,7 +568,7 @@ const [approvalLoading, setApprovalLoading] = useState(false);
 
         <TableBody>
           {approvals
-            .filter(a => a.status === "PENDING")
+            .filter(a => a.status === "PENDING" && !["TENANT", "LEASE", "DOCUMENT"].includes(a.type))
             .map((approval) => (
               <TableRow key={approval.id}>
                 <TableCell>
@@ -663,37 +588,30 @@ const [approvalLoading, setApprovalLoading] = useState(false);
                 </TableCell>
 
                 <TableCell className="text-right">
-                  <div className="flex justify-end gap-2">
-                    <Button
-  size="sm"
-  variant="outline"
-  onClick={() => {
-    setSelectedApproval(approval);
-    setShowApprovalDetails(true);
-  }}
->
-  <Eye className="h-4 w-4 mr-1" />
-  View
-</Button>
-
-                  <Button
-  size="sm"
-  variant="outline"
-  className="text-destructive"
-  onClick={() => {
-    setSelectedApproval(approval);
-    setRejectionReason("");   // reset old reason
-    setShowRejectDialog(true);
-  }}
->
-  Reject
-</Button>
-                  </div>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button size="icon" variant="ghost" aria-label={`Actions for approval ${approval.id}`}>
+                        <MoreHorizontal className="h-4 w-4"/>
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={()=>{
+                        setSelectedApproval(approval);
+                        setShowApprovalDetails(true);
+                      }}>View approval details</DropdownMenuItem>
+                      <DropdownMenuItem className="text-destructive focus:text-destructive"
+                        onSelect={()=>{
+                          setSelectedApproval(approval);
+                          setRejectionReason('');
+                          setShowRejectDialog(true);
+                        }}>Reject approval</DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </TableCell>
               </TableRow>
           ))}
         </TableBody>
-      </Table>
+      </Table></ResponsiveTableView>
     </Card>
   ) : (
     <Card>
@@ -704,6 +622,11 @@ const [approvalLoading, setApprovalLoading] = useState(false);
     </Card>
   )}
 </TabsContent>
+
+          {/* Company creation and management */}
+          <TabsContent value="companies" className="space-y-4">
+            <CompanyManagement />
+          </TabsContent>
 
           {/* Landlords Tab */}
           <TabsContent value="landlords" className="space-y-4">
@@ -719,20 +642,21 @@ const [approvalLoading, setApprovalLoading] = useState(false);
               </div>
               <Button onClick={handleAddLandlord}>
                 <UserPlus className="h-4 w-4 mr-2" />
-                Add Landlord
+                Invite Landlord
               </Button>
             </div>
 
             <Card>
-              <Table>
+              <div className="flex justify-end p-3"><ViewModeToggle value={viewMode} onChange={setViewMode} /></div>
+              <ResponsiveTableView mode={viewMode}><Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Landlord</TableHead>
                     <TableHead>Contact</TableHead>
                     <TableHead>Properties</TableHead>
-                    <TableHead>Subscription</TableHead>
+                    <TableHead>Company Plan</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead>Expires</TableHead>
+                    <TableHead>Company Plan Expires</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -808,39 +732,21 @@ const [approvalLoading, setApprovalLoading] = useState(false);
                               <Eye className="h-4 w-4 mr-2" />
                               View Details
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleEditLandlord(landlord)}>
-                              <Edit className="h-4 w-4 mr-2" />
-                              Edit
-                            </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => handleOpenAssignProperties(landlord)}>
                               <Building2 className="h-4 w-4 mr-2" />
                               Assign Properties
                             </DropdownMenuItem>
-                           <DropdownMenuItem onClick={() => handleOpenRenewalDialog(landlord)}>
-  <RefreshCw className="h-4 w-4 mr-2" />
-  Renew Subscription
-</DropdownMenuItem>
-                            {landlord.status === 'active' ? (
-                              <DropdownMenuItem
-                                onClick={() => handleSuspendLandlord(landlord.id)}
-                                className="text-destructive"
-                              >
-                                <Ban className="h-4 w-4 mr-2" />
-                                Suspend Account
-                              </DropdownMenuItem>
-                            ) : (
-                              <DropdownMenuItem onClick={() => handleActivateLandlord(landlord.id)}>
-                                <CheckCircle className="h-4 w-4 mr-2" />
-                                Activate Account
-                              </DropdownMenuItem>
-                            )}
+                            <DropdownMenuItem onClick={() => setActiveTab('companies')}>
+                              <CreditCard className="h-4 w-4 mr-2" />
+                              Manage Company Subscription
+                            </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
-              </Table>
+              </Table></ResponsiveTableView>
             </Card>
           </TabsContent>
 
@@ -877,37 +783,41 @@ const [approvalLoading, setApprovalLoading] = useState(false);
               <CardHeader>
                 <CardTitle>System Audit Logs</CardTitle>
                 <CardDescription>
-                  View all system activities and security events
+                  Recent persisted system activity and security events
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="space-y-3">
+                  <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" asChild><Link to="/audit-logs">Open audit register</Link></Button><Button variant="outline" size="sm" onClick={()=>void auditQuery.refetch()} disabled={auditQuery.isFetching}>Refresh</Button></div>
+                  {auditQuery.isLoading&&<p role="status" className="text-sm text-muted-foreground">Loading recorded events…</p>}
+                  {auditQuery.isError&&<p role="alert" className="text-sm text-destructive">Unable to retrieve audit events.</p>}
                   {auditLogs.slice(0, 20).map((log) => (
                     <div
                       key={log.id}
-                      className="flex items-center justify-between p-3 bg-muted/50 rounded-lg"
+                      className="flex min-w-0 flex-wrap items-start justify-between gap-3 rounded-lg bg-muted/50 p-3"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
                         <div
-                          className={`w-2 h-2 rounded-full ${
-                            log.severity === 'critical'
+                          className={`mt-2 h-2 w-2 shrink-0 rounded-full ${
+                            log.severity?.toLowerCase() === 'critical'
                               ? 'bg-destructive'
-                              : log.severity === 'warning'
+                              : log.severity?.toLowerCase() === 'warning'
                               ? 'bg-warning'
                               : 'bg-info'
                           }`}
                         />
-                        <div>
-                          <p className="font-medium">{log.action}</p>
+                        <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                          <p className="font-medium break-words">{actionLabel(log.action)}</p>
                           <p className="text-sm text-muted-foreground">
-                            {log.userName} • {log.userRole}
+                            {auditIdentity(log)} · {log.userRole||actorLabel(log)}
+                          </p><p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">Username: {log.username||'—'} · Email: {log.userEmail||'—'}</p><p className="text-xs text-muted-foreground break-words">{log.entityType}{log.entityId==null?'':' #'+log.entityId} · {log.details||'—'}
                           </p>
                         </div>
                       </div>
-                      <div className="text-right">
+                      <div className="shrink-0 text-right">
                         <Badge variant="outline">{log.severity}</Badge>
                         <p className="text-xs text-muted-foreground mt-1">
-                          {typeof log.timestamp === 'string' ? formatDate(log.timestamp) : formatDate(log.timestamp.toISOString())}
+                          {formatDate(log.createdAt)}
                         </p>
                       </div>
                     </div>
@@ -954,7 +864,7 @@ const [approvalLoading, setApprovalLoading] = useState(false);
 
               <Card>
                 <CardHeader>
-                  <CardTitle>Subscription Plans</CardTitle>
+                  <CardTitle>Company Subscription Plans</CardTitle>
                   <CardDescription>Available subscription tiers</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
@@ -963,10 +873,10 @@ const [approvalLoading, setApprovalLoading] = useState(false);
                       <div>
                         <p className="font-medium">{plan.name}</p>
                         <p className="text-sm text-muted-foreground">
-                          Up to {plan.maxUnits} units
+                          {plan.id==='ENTERPRISE'?'Custom capacity':'Up to '+plan.maxUnits+' units'}
                         </p>
                       </div>
-                      <span className="font-semibold">${plan.price}/mo</span>
+                      <span className="font-semibold">Manage in Subscriptions</span>
                     </div>
                   ))}
                 </CardContent>
@@ -997,11 +907,11 @@ const [approvalLoading, setApprovalLoading] = useState(false);
               <div className="grid grid-cols-2 gap-4">
                 <div className="p-3 bg-muted/50 rounded-lg">
                   <p className="text-sm text-muted-foreground">Properties</p>
-                  <p className="text-xl font-bold">{selectedLandlord.currentProperties}/{selectedLandlord.maxProperties}</p>
+                  <p className="text-xl font-bold">{selectedLandlord.currentProperties}/{selectedLandlord.maxProperties || "—"}</p>
                 </div>
                 <div className="p-3 bg-muted/50 rounded-lg">
                   <p className="text-sm text-muted-foreground">Units</p>
-                  <p className="text-xl font-bold">{selectedLandlord.currentUnits}/{selectedLandlord.maxUnits}</p>
+                  <p className="text-xl font-bold">{selectedLandlord.currentUnits}/{selectedLandlord.maxUnits || "—"}</p>
                 </div>
               </div>
 
@@ -1039,7 +949,7 @@ const [approvalLoading, setApprovalLoading] = useState(false);
                   <span>{selectedLandlord.company || 'N/A'}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Subscription</span>
+                  <span className="text-muted-foreground">Company Plan</span>
                   <Badge variant="secondary" className="capitalize">
                     {selectedLandlord.subscription}
                   </Badge>
@@ -1062,7 +972,7 @@ const [approvalLoading, setApprovalLoading] = useState(false);
                   <span>{formatDate(selectedLandlord.createdAt)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Subscription Expires</span>
+                  <span className="text-muted-foreground">Company Plan Expires</span>
                   <span className={isSubscriptionExpired(selectedLandlord) ? 'text-destructive' : ''}>
                     {formatDate(selectedLandlord.subscriptionEndDate)}
                   </span>
@@ -1077,16 +987,6 @@ const [approvalLoading, setApprovalLoading] = useState(false);
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      {/* Landlord Form Dialog */}
-      <LandlordForm
-        open={showLandlordForm}
-        onOpenChange={setShowLandlordForm}
-        onSubmit={handleLandlordFormSubmit}
-        landlord={selectedLandlord}
-        subscriptionPlans={subscriptionPlans}
-        mode={landlordFormMode}
-      />
 
       {/* Rejection Dialog */}
       <Dialog open={showRejectDialog} onOpenChange={setShowRejectDialog}>
@@ -1165,22 +1065,12 @@ const [approvalLoading, setApprovalLoading] = useState(false);
       </Dialog>
 
 
-      {/* Subscription Renewal Dialog */}
-      {renewalLandlord && (
-        <SubscriptionRenewalDialog
-  open={showRenewalDialog}
-  onOpenChange={setShowRenewalDialog}
-  landlord={renewalLandlord}
-  subscriptionPlans={subscriptionPlans}
-  onRenew={handleRenewSubscription}
-/>
-      )}
-
       {/* Invite User Dialog */}
       <InviteUserDialog
   open={showInviteDialog}
   onOpenChange={setShowInviteDialog}
   inviterRole={user?.role || 'super_admin'}
+  initialRole={inviteStartRole}
 />
 
 <Dialog
@@ -1274,7 +1164,7 @@ const [approvalLoading, setApprovalLoading] = useState(false);
         open={showAssignPropertiesDialog}
         onOpenChange={setShowAssignPropertiesDialog}
         landlord={assignPropertiesLandlord}
-        properties={properties}
+        properties={properties.filter(p => assignPropertiesLandlord?.companyId != null && p.companyId === assignPropertiesLandlord.companyId)}
         assignedPropertyIds={assignPropertiesLandlord ? getAssignedPropertyIds(assignPropertiesLandlord.id.toString()) : []}
         onSave={handleSavePropertyAssignment}
       />

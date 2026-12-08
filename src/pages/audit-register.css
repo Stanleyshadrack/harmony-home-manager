@@ -1,0 +1,38 @@
+/* Audit-only sizing: preserve every field without compressing the table. */
+.audit-register { min-width: 0; max-width: 100%; }
+.audit-register .responsive-table-list table {
+  min-width: 1540px;
+  table-layout: fixed;
+}
+.audit-register .responsive-table-list th { white-space: nowrap; }
+.audit-register .responsive-table-list th,
+.audit-register .responsive-table-list td { padding: .75rem; vertical-align: top; }
+.audit-register .responsive-table-list th:nth-child(1) { width: 118px; }
+.audit-register .responsive-table-list th:nth-child(2) { width: 174px; }
+.audit-register .responsive-table-list th:nth-child(3),
+.audit-register .responsive-table-list th:nth-child(4) { width: 220px; }
+.audit-register .responsive-table-list th:nth-child(5) { width: 185px; }
+.audit-register .responsive-table-list th:nth-child(6) { width: 95px; }
+.audit-register .responsive-table-list th:nth-child(7) { width: 115px; }
+.audit-register .responsive-table-list th:nth-child(8) { width: 275px; }
+.audit-register .responsive-table-list th:nth-child(9) { width: 125px; }
+.audit-register .responsive-table-list th:nth-child(10) { width: 76px; }
+.audit-register .audit-value { min-width: 0; overflow-wrap: anywhere; word-break: normal; }
+.audit-register .audit-date { font-variant-numeric: tabular-nums; }
+.audit-register .responsive-table-grid tbody {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  padding: 0;
+  gap: .75rem;
+}
+.audit-register .responsive-table-grid tbody td {
+  display: grid;
+  grid-template-columns: minmax(74px, 30%) minmax(0, 1fr);
+  align-items: start;
+  gap: .625rem;
+  padding: .55rem .25rem;
+}
+.audit-register .responsive-table-grid tbody td::before { min-width: 0; overflow-wrap: normal; }
+.audit-register .responsive-table-grid tbody td > .audit-value { text-align: right; justify-self: stretch; }
+.audit-register .responsive-table-grid tbody td > .audit-value > * { max-width: 100%; }
+.audit-register .responsive-table-grid tbody td > .audit-value .audit-meta { display: block; }
+.audit-register .responsive-table-grid tbody td:last-child { align-items: center; }

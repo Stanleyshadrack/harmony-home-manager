@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import SubscriptionPlans from "./pages/SubscriptionPlans";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { ThemeProvider } from "@/contexts/ThemeContext";
+import { PersonalPaletteSync } from "@/components/settings/PersonalPaletteSync";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { RBACProvider } from "@/contexts/RBACContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
@@ -12,10 +13,16 @@ import "@/i18n";
 
 import Index from "./pages/Index";
 import Auth from "./pages/Auth";
+import Locked from "./pages/Locked";
+import { SessionLockManager } from "@/components/auth/SessionLockManager";
+import { PresenceTracker } from "@/components/presence/PresenceTracker";
+import { SystemMaintenanceGate } from "@/components/auth/SystemMaintenanceGate";
 import Dashboard from "./pages/Dashboard";
+import RecentActivities from "./pages/RecentActivities";
 import Properties from "./pages/Properties";
 import Units from "./pages/Units";
 import Tenants from "./pages/Tenants";
+import TenantMovements from "./pages/TenantMovements";
 import Billing from "./pages/Billing";
 import Maintenance from "./pages/Maintenance";
 import Messages from "./pages/Messages";
@@ -26,9 +33,11 @@ import Notifications from "./pages/Notifications";
 import AuditLogs from "./pages/AuditLogs";
 import TenantPortal from "./pages/TenantPortal";
 import EmployeePortal from "./pages/EmployeePortal";
+import AssignedProperties from "./pages/AssignedProperties";
 import AdminPortal from "./pages/AdminPortal";
 import UserNotifications from "./pages/UserNotifications";
 import WaterData from "./pages/WaterData";
+import WaterWorkflow from "./pages/WaterWorkflow";
 import Employees from "./pages/Employees";
 import NotificationLogs from "./pages/NotificationLogs";
 import PropertyDetail from "./pages/PropertyDetail";
@@ -37,6 +46,10 @@ import EmailTemplates from "./pages/EmailTemplates";
 import NotFound from "./pages/NotFound";
 import SetPasswordPage from "./pages/SetPassword";
 import WaterMeters from "./pages/WaterMeters";
+import IdentityPool from "./pages/IdentityPool";
+import { identityPoolEnabled } from "@/lib/identityPool";
+import ManagedAccess from "./pages/ManagedAccess";
+import { managedAuthEnabled } from "@/lib/managedAuth";
 
 const queryClient = new QueryClient();
 
@@ -44,17 +57,22 @@ const App = () => (
   <QueryClientProvider client={queryClient}>
     <ThemeProvider>
       <AuthProvider>
+        <PersonalPaletteSync />
         <RBACProvider>
           <TooltipProvider>
             <Toaster />
             <Sonner />
             <BrowserRouter>
+              <SessionLockManager />
+              <PresenceTracker />
+              <SystemMaintenanceGate>
               <Routes>
                 {/* Public routes */}
                 <Route path="/" element={<Index />} />
                 <Route path="/auth" element={<Auth />} />
+                {managedAuthEnabled && <><Route path="/activate-account" element={<ManagedAccess activation />} /><Route path="/managed-sign-in" element={<ManagedAccess />} /></>}
+                <Route path="/locked" element={<Locked />} />
                 <Route path="/onboarding" element={<Onboarding />} />
-                <Route path="/auth" element={<Auth />} />
                 <Route path="/set-password" element={<SetPasswordPage />} />
 
                 {/* Super Admin only routes */}
@@ -68,6 +86,7 @@ const App = () => (
                 />
 
                 {/* Landlord and Super Admin routes */}
+                {identityPoolEnabled && <Route path="/identity-management" element={<ProtectedRoute allowedRoles={["super_admin","landlord"]}><IdentityPool /></ProtectedRoute>} />}
                 <Route
                   path="/dashboard"
                   element={
@@ -76,6 +95,8 @@ const App = () => (
                     </ProtectedRoute>
                   }
                 />
+                <Route path="/recent-activities" element={<ProtectedRoute allowedRoles={["super_admin","landlord"]}><RecentActivities /></ProtectedRoute>} />
+                <Route path="/subscription-plans" element={<ProtectedRoute allowedRoles={["super_admin","landlord"]}><SubscriptionPlans /></ProtectedRoute>} />
                 <Route
                   path="/properties"
                   element={
@@ -106,17 +127,18 @@ const App = () => (
                   path="/units"
                   element={
                     <ProtectedRoute
-                      allowedRoles={["super_admin", "landlord", "employee"]}
+                      allowedRoles={["super_admin", "landlord"]}
                     >
                       <Units />
                     </ProtectedRoute>
                   }
                 />
+                <Route path="/movements/:section" element={<ProtectedRoute allowedRoles={["super_admin","landlord","employee","tenant"]}><TenantMovements/></ProtectedRoute>}/>
                 <Route
                   path="/tenants"
                   element={
                     <ProtectedRoute
-                      allowedRoles={["super_admin", "landlord", "employee"]}
+                      allowedRoles={["super_admin", "landlord"]}
                     >
                       <Tenants />
                     </ProtectedRoute>
@@ -137,6 +159,10 @@ const App = () => (
                       <Employees />
                     </ProtectedRoute>
                   }
+                />
+                <Route
+                  path="/water-workflow"
+                  element={<ProtectedRoute allowedRoles={["super_admin","landlord","employee"]}><WaterWorkflow /></ProtectedRoute>}
                 />
                 <Route
                   path="/water-data"
@@ -271,6 +297,15 @@ const App = () => (
                   }
                 />
 
+                <Route
+                  path="/assigned-properties"
+                  element={
+                    <ProtectedRoute allowedRoles={["employee"]}>
+                      <AssignedProperties />
+                    </ProtectedRoute>
+                  }
+                />
+
                 {/* Tenant only routes */}
                 <Route
                   path="/tenant-portal"
@@ -284,6 +319,7 @@ const App = () => (
                 {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
                 <Route path="*" element={<NotFound />} />
               </Routes>
+              </SystemMaintenanceGate>
             </BrowserRouter>
           </TooltipProvider>
         </RBACProvider>

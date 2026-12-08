@@ -1,53 +1,77 @@
-export interface Message {
-  id: string;
-  conversationId: string;
-  senderId: string;
-  senderName: string;
-  senderRole: 'tenant' | 'employee' | 'landlord';
-  content: string;
-  attachments?: MessageAttachment[];
-  isForwarded: boolean;
-  forwardedFrom?: string;
-  readBy: string[];
-  createdAt: string;
+/** DTOs from /api/chat. Never use fake user IDs for chat identities. */
+export type ChatType = 'DIRECT' | 'GROUP';
+export type ChatRole = 'SUPER_ADMIN' | 'LANDLORD' | 'EMPLOYEE' | 'TENANT';
+
+export interface ChatContact {
+  id: number;
+  name: string;
+  email: string;
+  role: ChatRole;
+  companyId: number | null;
+  avatarUrl?: string | null;
+  online?: boolean;
+  lastSeenAt?: string | null;
+}
+
+export interface ChatMember {
+  userId: number;
+  name: string;
+  role: ChatRole;
+  admin: boolean;
+  joinedAt: string;
+  avatarUrl?: string | null;
+  online?: boolean;
+  lastSeenAt?: string | null;
 }
 
 export interface MessageAttachment {
-  id: string;
-  name: string;
-  url: string;
-  type: string;
+  id: number;
+  filename: string;
+  contentType: string;
   size: number;
+  encrypted?: boolean;
+}
+
+export interface Message {
+  id: number;
+  conversationId: number;
+  senderId: number;
+  senderName: string;
+  senderRole: ChatRole;
+  content: string;
+  deleted: boolean;
+  readBy: number[];
+  createdAt: string;
+  forwarded?: boolean;
+  encrypted?: boolean;
+  crypto?: { cipherIv: string; ephemeralPublicKey: string; wrappedKey: string; wrapIv: string; deviceKeys?: Array<{userId:number;deviceId:string;wrappedKey:string;wrapIv:string}> } | null;
+  decryptedAttachment?: { filename: string; contentType: string; fileIv: string };
+  attachment?: MessageAttachment | null;
+  senderAvatarUrl?: string | null;
 }
 
 export interface Conversation {
-  id: string;
-  participants: ConversationParticipant[];
-  type: 'direct' | 'group';
-  subject?: string;
-  propertyId?: string;
-  unitId?: string;
-  lastMessage?: Message;
+  id: number;
+  type: ChatType;
+  title: string;
+  description: string | null;
+  companyId: number | null;
+  members: ChatMember[];
+  lastMessage: Message | null;
   unreadCount: number;
+  currentUserAdmin: boolean;
+  adminsOnlySend: boolean;
+  adminsOnlyEditInfo: boolean;
   createdAt: string;
   updatedAt: string;
-}
-
-export interface ConversationParticipant {
-  userId: string;
-  name: string;
-  role: 'tenant' | 'employee' | 'landlord';
-  avatarUrl?: string;
-}
-
-export interface NewMessageData {
-  conversationId: string;
-  content: string;
-  attachments?: File[];
+  avatarUrl?: string | null;
+  e2eeEnabled?: boolean;
 }
 
 export interface NewConversationData {
-  participantIds: string[];
-  subject?: string;
-  initialMessage: string;
+  type: ChatType;
+  participantIds: number[];
+  title?: string;
+  description?: string;
+  initialMessage?: string;
 }

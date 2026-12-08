@@ -1,3 +1,5 @@
+import { ViewModeToggle, useViewMode } from '@/components/ui/view-mode-toggle';
+import { RecordListTable } from '@/components/ui/record-list-table';
 import { useState } from 'react';
 import { format } from 'date-fns';
 import { Bell, Check, Trash2, Filter, Search } from 'lucide-react';
@@ -17,14 +19,17 @@ const categoryColors: Record<string, string> = {
   payment_received: 'bg-success/10 text-success',
   maintenance_update: 'bg-info/10 text-info',
   rent_reminder: 'bg-warning/10 text-warning',
+  invoice_dispatch: 'bg-primary/10 text-primary',
+  water_reading_follow_up: 'bg-warning/10 text-warning',
   lease_expiry: 'bg-warning/10 text-warning',
   task_assigned: 'bg-primary/10 text-primary',
   general: 'bg-muted text-muted-foreground',
 };
 
 export default function UserNotifications() {
+  const [viewMode, setViewMode] = useViewMode('user-notifications');
   const { user } = useAuth();
-  const { notifications, markAsRead, markAllAsRead, deleteNotification, getUnreadCount } = useInAppNotifications(user?.id);
+  const { notifications, markAsRead, markAllAsRead, deleteNotification, getUnreadCount, isLoading, error } = useInAppNotifications(user?.id);
   
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
@@ -61,7 +66,7 @@ export default function UserNotifications() {
             </p>
           </div>
           {unreadCount > 0 && (
-            <Button onClick={markAllAsRead}>
+            <Button onClick={() => void markAllAsRead().catch(() => {})}>
               <Check className="h-4 w-4 mr-2" />
               Mark All as Read
             </Button>
@@ -91,6 +96,8 @@ export default function UserNotifications() {
               <SelectItem value="payment_received">Payments</SelectItem>
               <SelectItem value="maintenance_update">Maintenance</SelectItem>
               <SelectItem value="rent_reminder">Rent Reminders</SelectItem>
+              <SelectItem value="invoice_dispatch">Invoices</SelectItem>
+              <SelectItem value="water_reading_follow_up">Water confirmations</SelectItem>
               <SelectItem value="task_assigned">Task Assigned</SelectItem>
               <SelectItem value="general">General</SelectItem>
             </SelectContent>
@@ -107,8 +114,11 @@ export default function UserNotifications() {
           </Select>
         </div>
 
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {isLoading && <p role="status" className="text-sm text-muted-foreground">Loading notifications…</p>}
+        <div className="flex justify-end"><ViewModeToggle value={viewMode} onChange={setViewMode} /></div>
         {/* Notifications List */}
-        {filteredNotifications.length === 0 ? (
+        {!isLoading && filteredNotifications.length === 0 ? (
           <Card>
             <CardContent className="flex flex-col items-center justify-center py-12">
               <Bell className="h-12 w-12 text-muted-foreground mb-4 opacity-50" />
@@ -121,7 +131,23 @@ export default function UserNotifications() {
             </CardContent>
           </Card>
         ) : (
-          <div className="space-y-3">
+          viewMode === 'list' ? (
+            <RecordListTable records={filteredNotifications} getKey={notification=>notification.id}
+              columns={[
+                {key:'title',header:'Notification',render:n=><span className="font-medium">{n.title}</span>},
+                {key:'message',header:'Message',render:n=><span className="block max-w-lg whitespace-normal">{n.message}</span>},
+                {key:'category',header:'Category',render:n=>formatCategory(n.category)},
+                {key:'date',header:'Received',render:n=>format(new Date(n.createdAt),'MMM d, yyyy h:mm a')},
+                {key:'status',header:'Status',render:n=>n.read?'Read':'Unread'}
+              ]}
+              actions={n=>[
+                ...(!n.read?[{label:'Mark as read',onSelect:()=>void markAsRead(n.id).catch(()=>{})}]:[]),
+                {label:'Delete notification',destructive:true,separatorBefore:!n.read,
+                  onSelect:()=>void deleteNotification(n.id).catch(()=>{})}
+              ]}
+            />
+          ) : (
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {filteredNotifications.map((notification) => (
               <Card
                 key={notification.id}
@@ -152,7 +178,7 @@ export default function UserNotifications() {
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => markAsRead(notification.id)}
+                          onClick={() => void markAsRead(notification.id).catch(() => {})}
                         >
                           <Check className="h-4 w-4" />
                         </Button>
@@ -160,7 +186,7 @@ export default function UserNotifications() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => deleteNotification(notification.id)}
+                        onClick={() => void deleteNotification(notification.id).catch(() => {})}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -170,6 +196,7 @@ export default function UserNotifications() {
               </Card>
             ))}
           </div>
+          )
         )}
       </div>
     </DashboardLayout>

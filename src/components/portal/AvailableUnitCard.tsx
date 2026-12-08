@@ -1,7 +1,8 @@
+import {formatUnitFloor} from '@/utils/formatUnitFloor';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Bed, Bath, Square, DollarSign } from 'lucide-react';
+import { Bed, Bath, Square } from 'lucide-react';
 import { Unit } from '@/types/property';
 
 interface AvailableUnitCardProps {
@@ -16,13 +17,14 @@ const unitTypeLabels: Record<Unit['unitType'], string> = {
   two_bedroom: '2 Bedrooms',
   three_bedroom: '3 Bedrooms',
   penthouse: 'Penthouse',
+  custom: 'Custom',
 };
 
 export function AvailableUnitCard({ unit, propertyName, onApply }: AvailableUnitCardProps) {
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
-      currency: 'USD',
+      currency: 'KES',
     }).format(amount);
   };
 
@@ -51,32 +53,16 @@ export function AvailableUnitCard({ unit, propertyName, onApply }: AvailableUnit
           </span>
           <span className="flex items-center gap-1">
             <Square className="h-4 w-4" />
-            {unit.squareFeet} sqft
+            {formatUnitFloor(unit.unitFloor)}
           </span>
         </div>
 
-        <Badge variant="secondary">{unitTypeLabels[unit.unitType]}</Badge>
-
-        {unit.amenities.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {unit.amenities.slice(0, 3).map((amenity) => (
-              <Badge key={amenity} variant="outline" className="text-xs">
-                {amenity}
-              </Badge>
-            ))}
-            {unit.amenities.length > 3 && (
-              <Badge variant="outline" className="text-xs">
-                +{unit.amenities.length - 3} more
-              </Badge>
-            )}
-          </div>
-        )}
+        <Badge variant="secondary">{unit.unitType === 'custom' ? unit.customUnitType || 'Custom' : unitTypeLabels[unit.unitType]}</Badge>
 
         <div className="pt-3 border-t flex items-center justify-between">
           <div>
             <div className="flex items-center gap-1 text-xl font-bold text-primary">
-              <DollarSign className="h-5 w-5" />
-              {formatCurrency(unit.monthlyRent).replace('$', '')}
+              {formatCurrency(unit.monthlyRent)}
               <span className="text-sm font-normal text-muted-foreground">/mo</span>
             </div>
             <p className="text-xs text-muted-foreground">

@@ -1,268 +1,142 @@
-import { useState, useMemo } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
-import { 
-  Shield, 
-  AlertTriangle, 
-  Info, 
-  AlertCircle,
-  Filter,
-  Download,
-  RefreshCw,
-  Search
-} from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ViewModeToggle, useViewMode } from '@/components/ui/view-mode-toggle';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { getAuditLogs, getActivitySummary, AuditLog, AuditSeverity } from '@/services/auditService';
-import { useToast } from '@/hooks/use-toast';
+import { ResponsiveTableView } from '@/components/ui/responsive-table-view';
+import {DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
+import {MoreHorizontal} from 'lucide-react';
+import { Download, RefreshCw, Shield } from 'lucide-react';
+import { apiRequest } from '@/api/https';
+import { useAuth } from '@/contexts/AuthContext';
 
-const severityConfig: Record<AuditSeverity, { icon: React.ElementType; color: string; bg: string }> = {
-  info: { icon: Info, color: 'text-blue-500', bg: 'bg-blue-500/10' },
-  warning: { icon: AlertTriangle, color: 'text-yellow-500', bg: 'bg-yellow-500/10' },
-  critical: { icon: AlertCircle, color: 'text-red-500', bg: 'bg-red-500/10' },
-};
+import { type AuditRecord as LogEntry, actorLabel, actionLabel } from '@/lib/auditRecords';
+import './audit-register.css';
 
-const AuditLogs = () => {
-  const { t } = useTranslation();
-  const { toast } = useToast();
-  const [logs, setLogs] = useState<AuditLog[]>(() => getAuditLogs());
-  const [searchTerm, setSearchTerm] = useState('');
-  const [severityFilter, setSeverityFilter] = useState<string>('all');
-  const [actionFilter, setActionFilter] = useState<string>('all');
-
-  const summary = useMemo(() => getActivitySummary(7), [logs]);
-
-  const filteredLogs = useMemo(() => {
-    return logs.filter(log => {
-      const matchesSearch = 
-        log.userName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        log.resource.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        log.details.toLowerCase().includes(searchTerm.toLowerCase());
-      
-      const matchesSeverity = severityFilter === 'all' || log.severity === severityFilter;
-      const matchesAction = actionFilter === 'all' || log.action === actionFilter;
-
-      return matchesSearch && matchesSeverity && matchesAction;
-    });
-  }, [logs, searchTerm, severityFilter, actionFilter]);
-
-  const uniqueActions = useMemo(() => {
-    return [...new Set(logs.map(log => log.action))];
-  }, [logs]);
-
-  const refreshLogs = () => {
-    setLogs(getAuditLogs());
-    toast({ title: 'Logs refreshed' });
+export default function AuditLogs() {
+  const { user } = useAuth();
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+  const [mode, setMode] = useViewMode('auditlogs', 'list');
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const load = async (nextPage = 0) => {
+    setLoading(true);
+    try {
+      const response = await apiRequest<null, {
+        content: LogEntry[]; number: number; last: boolean
+      }>({path:`/api/audit-logs/mine?page=${nextPage}&size=50`, method:'GET'});
+      setLogs(prev => nextPage === 0 ? response.content : [...prev, ...response.content]);
+      setPage(response.number);
+      setHasMore(!response.last);
+      setError('');
+    } catch(e) {
+      if (nextPage === 0) setLogs([]);
+      setError(e instanceof Error ? e.message : 'Unable to fetch audit events');
+    } finally {setLoading(false);}
   };
+  useEffect(() => {if(user?.id) void load();}, [user?.id,user?.role]);
 
-  const exportLogs = () => {
-    const csv = [
-      ['Timestamp', 'User', 'Role', 'Action', 'Severity', 'Resource', 'Details'].join(','),
-      ...filteredLogs.map(log => [
-        format(log.timestamp, 'yyyy-MM-dd HH:mm:ss'),
-        log.userName,
-        log.userRole,
-        log.action,
-        log.severity,
-        log.resource,
-        `"${log.details.replace(/"/g, '""')}"`,
-      ].join(','))
-    ].join('\n');
+  const filtered = useMemo(() => logs.filter(log => [
+    log.action, actionLabel(log.action),log.entityType,log.details ?? '',log.userEmail ?? '',log.username??'',log.displayName??'',log.userRole??'',actorLabel(log),String(log.userId??''),log.ipAddress??''
+  ].some(text => text.toLowerCase().includes(search.toLowerCase()))), [logs,search]);
 
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `audit-logs-${format(new Date(), 'yyyy-MM-dd')}.csv`;
-    a.click();
+  const exportCsv = () => {
+    const escape = (v: unknown) => {
+      const raw=String(v??'');
+      const safe=/^[\s]*[=+\-@\t\r]/.test(raw)?"'"+raw:raw;
+      return '"'+safe.replace(/"/g,'""')+'"';
+    };
+    const lines = [
+      ['Date','Actor type','User ID','Username','Email','Display name','Role','Action','Severity','Entity','Details','IP address'].map(escape).join(','),
+      ...filtered.map(l => [l.createdAt,actorLabel(l),l.userId,l.username,l.userEmail,l.displayName,l.userRole,l.action,l.severity,
+        l.entityType + (l.entityId == null ? '' : ' #' + l.entityId),l.details,l.ipAddress].map(escape).join(','))
+    ];
+    const url = URL.createObjectURL(new Blob(['\uFEFF',lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));
+    const link = document.createElement('a');
+    link.href=url;
+    link.download='audit-events.csv';
+    link.click();
     URL.revokeObjectURL(url);
-    
-    toast({ title: 'Logs exported successfully' });
   };
-
-  const breadcrumbs = [
-    { label: t('nav.dashboard'), href: '/dashboard' },
-    { label: 'Audit Logs' },
-  ];
-
-  return (
-    <DashboardLayout breadcrumbs={breadcrumbs}>
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">Audit Logs</h1>
-            <p className="text-muted-foreground">Track all system activities and security events</p>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={refreshLogs}>
-              <RefreshCw className="h-4 w-4 mr-2" />
-              Refresh
-            </Button>
-            <Button variant="outline" size="sm" onClick={exportLogs}>
-              <Download className="h-4 w-4 mr-2" />
-              Export CSV
-            </Button>
-          </div>
+  return <DashboardLayout title="Audit Logs"
+    breadcrumbs={[{label:'Dashboard',href:'/dashboard'}, {label:'Audit Logs'}]}>
+    <div className="audit-register min-w-0 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-semibold">Recorded system activity</h2>
+          <p className="text-sm text-muted-foreground">
+            {user?.role === 'super_admin' ? 'Recent persisted events across the system.' : 'Your own recorded events.'}
+          </p>
         </div>
-
-        {/* Summary Cards */}
-        <div className="grid gap-4 md:grid-cols-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium">Total Events (7d)</CardTitle>
-              <Shield className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{summary.totalActions}</div>
-            </CardContent>
-          </Card>
-          
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium">Info Events</CardTitle>
-              <Info className="h-4 w-4 text-blue-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-blue-500">{summary.bySeverity.info}</div>
-            </CardContent>
-          </Card>
-          
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium">Warnings</CardTitle>
-              <AlertTriangle className="h-4 w-4 text-yellow-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-yellow-500">{summary.bySeverity.warning}</div>
-            </CardContent>
-          </Card>
-          
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium">Critical Events</CardTitle>
-              <AlertCircle className="h-4 w-4 text-red-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-red-500">{summary.bySeverity.critical}</div>
-            </CardContent>
-          </Card>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => void load(0)} disabled={loading}>
+            <RefreshCw className="mr-2 h-4 w-4"/>Refresh
+          </Button>
+          <Button variant="outline" size="sm" onClick={exportCsv} disabled={!filtered.length}>
+            <Download className="mr-2 h-4 w-4"/>CSV
+          </Button>
         </div>
-
-        {/* Filters */}
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex flex-col md:flex-row gap-4">
-              <div className="flex-1">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Search logs..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="pl-10"
-                  />
-                </div>
-              </div>
-              <Select value={severityFilter} onValueChange={setSeverityFilter}>
-                <SelectTrigger className="w-[150px]">
-                  <Filter className="h-4 w-4 mr-2" />
-                  <SelectValue placeholder="Severity" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Severities</SelectItem>
-                  <SelectItem value="info">Info</SelectItem>
-                  <SelectItem value="warning">Warning</SelectItem>
-                  <SelectItem value="critical">Critical</SelectItem>
-                </SelectContent>
-              </Select>
-              <Select value={actionFilter} onValueChange={setActionFilter}>
-                <SelectTrigger className="w-[180px]">
-                  <SelectValue placeholder="Action" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Actions</SelectItem>
-                  {uniqueActions.map(action => (
-                    <SelectItem key={action} value={action}>
-                      {action.replace(/_/g, ' ')}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Logs Table */}
-        <Card>
-          <CardContent className="p-0">
-            <ScrollArea className="h-[500px]">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-[180px]">Timestamp</TableHead>
-                    <TableHead>User</TableHead>
-                    <TableHead>Action</TableHead>
-                    <TableHead>Severity</TableHead>
-                    <TableHead>Resource</TableHead>
-                    <TableHead className="max-w-[300px]">Details</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredLogs.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                        No audit logs found
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    filteredLogs.map((log) => {
-                      const severity = severityConfig[log.severity];
-                      const SeverityIcon = severity.icon;
-                      
-                      return (
-                        <TableRow key={log.id}>
-                          <TableCell className="text-sm text-muted-foreground">
-                            {format(log.timestamp, 'MMM d, HH:mm:ss')}
-                          </TableCell>
-                          <TableCell>
-                            <div>
-                              <p className="font-medium">{log.userName}</p>
-                              <p className="text-xs text-muted-foreground capitalize">{log.userRole}</p>
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <Badge variant="outline" className="capitalize">
-                              {log.action.replace(/_/g, ' ')}
-                            </Badge>
-                          </TableCell>
-                          <TableCell>
-                            <div className={`inline-flex items-center gap-1 px-2 py-1 rounded-full ${severity.bg}`}>
-                              <SeverityIcon className={`h-3 w-3 ${severity.color}`} />
-                              <span className={`text-xs capitalize ${severity.color}`}>{log.severity}</span>
-                            </div>
-                          </TableCell>
-                          <TableCell className="font-mono text-sm">{log.resource}</TableCell>
-                          <TableCell className="max-w-[300px] truncate text-sm text-muted-foreground">
-                            {log.details}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })
-                  )}
-                </TableBody>
-              </Table>
-            </ScrollArea>
-          </CardContent>
-        </Card>
       </div>
-    </DashboardLayout>
-  );
-};
-
-export default AuditLogs;
+      <Card><CardContent className="flex items-center gap-3 p-4">
+        <Shield className="h-5 w-5 text-primary"/>
+        <span className="text-sm">{loading ? 'Loading audit records…' : `${logs.length} records loaded from the backend`}</span>
+      </CardContent></Card>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Input value={search} onChange={e=>setSearch(e.target.value)}
+          className="min-w-0 w-full sm:max-w-sm" aria-label="Search audit records" placeholder="Search username, email, action or details…" />
+        <ViewModeToggle value={mode} onChange={setMode}/>
+      </div>
+      {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+      {!loading && !error && filtered.length===0 && <p className="text-sm text-muted-foreground">No matching audit events.</p>}
+      <Card className="min-w-0"><CardContent className="min-w-0 p-3">
+        {mode==='list'&&<p className="mb-2 px-1 text-xs text-muted-foreground">Scroll horizontally to view all audit fields, or switch to Grid view.</p>}
+        <ResponsiveTableView mode={mode}>
+          <Table>
+            <TableHeader><TableRow>
+              <TableHead>Date</TableHead><TableHead>Actor</TableHead><TableHead>Username</TableHead><TableHead>Email</TableHead>
+              <TableHead>Action</TableHead><TableHead>Severity</TableHead>
+              <TableHead>Entity</TableHead><TableHead>Details</TableHead><TableHead>IP address</TableHead><TableHead className="text-right">Actions</TableHead>
+            </TableRow></TableHeader>
+            <TableBody>
+              {filtered.map(log=><TableRow key={log.id}>
+                <TableCell><div className="audit-value audit-date"><span className="block whitespace-nowrap">{format(new Date(log.createdAt),'MMM d, yyyy')}</span><span className="block text-xs text-muted-foreground whitespace-nowrap">{format(new Date(log.createdAt),'HH:mm')}</span></div></TableCell>
+                <TableCell><div className="audit-value space-y-1"><div className="font-medium">{log.displayName||actorLabel(log)}</div>{log.userId!=null&&<span className="audit-meta block text-xs text-muted-foreground">User #{log.userId}</span>}{log.userRole&&<span className="audit-meta block text-xs text-muted-foreground">{log.userRole.replace(/_/g,' ')}</span>}{log.displayName&&<span className="audit-meta block text-xs text-muted-foreground">{actorLabel(log)}</span>}</div></TableCell>
+                <TableCell><div className="audit-value">{log.username||'—'}</div></TableCell>
+                <TableCell><div className="audit-value">{log.userEmail||'—'}{(!log.actorKind||log.actorKind==='LEGACY_UNVERIFIED')&&log.userEmail&&<p className="mt-1 text-xs text-muted-foreground">Current account email</p>}</div></TableCell>
+                <TableCell><div className="audit-value font-medium">{actionLabel(log.action)}</div></TableCell>
+                <TableCell><div className="audit-value"><Badge variant={log.severity?.toUpperCase() === 'CRITICAL' ? 'destructive':'secondary'}>
+                  {log.severity || 'INFO'}
+                </Badge></div></TableCell>
+                <TableCell><div className="audit-value">{log.entityType}{log.entityId==null?'':` #${log.entityId}`}</div></TableCell>
+                <TableCell><div className="audit-value">{log.details || '—'}</div></TableCell><TableCell><div className="audit-value tabular-nums">{log.ipAddress||'—'}</div></TableCell>
+                <TableCell className="text-right"><div className="audit-value">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" aria-label={`Actions for audit event ${log.id}`}>
+                        <MoreHorizontal className="h-4 w-4"/>
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={()=>void navigator.clipboard.writeText(
+                        [log.createdAt,actorLabel(log),log.userId??'',log.username??'',log.userEmail??'',log.displayName??'',log.userRole??'',log.action,log.severity??'',log.entityType,log.entityId??'',log.details||'',log.ipAddress??''].join(' | ')
+                      )}>Copy audit entry</DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu></div>
+                </TableCell>
+              </TableRow>)}
+            </TableBody>
+          </Table>
+        </ResponsiveTableView>
+      </CardContent></Card>
+      {hasMore&&<div className="flex justify-center"><Button variant="outline" disabled={loading} onClick={()=>void load(page+1)}>{loading?'Loading…':'Load more records'}</Button></div>}
+      <p className="text-xs text-muted-foreground">New events preserve identity at the time of the action. Older records may lack verified historical identity. Search and CSV apply to loaded records.</p>
+    </div>
+  </DashboardLayout>;
+}

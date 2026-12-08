@@ -1,4 +1,6 @@
+import { ViewModeToggle, useViewMode } from '@/components/ui/view-mode-toggle';
 import { useState } from 'react';
+import {Link} from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Card, CardContent } from '@/components/ui/card';
@@ -31,25 +33,21 @@ import {
 } from 'lucide-react';
 
 import { useTenants } from '@/hooks/useTenants';
-import { usePendingRegistrations } from '@/hooks/useRegistrations';
 import { useAuth } from '@/contexts/AuthContext';
 import { TenantCard } from '@/components/tenants/TenantCard';
-import { TenantApprovals } from '@/components/tenants/TenantApprovals';
+import { RecordListTable } from '@/components/ui/record-list-table';
+import { TenantWorkflowApprovals } from '@/components/tenants/TenantWorkflowApprovals';
 import { Tenant } from '@/types/tenant';
 import { useToast } from '@/hooks/use-toast';
 import { InviteUserDialog } from '@/components/admin/InviteUserDialog';
 import { TenantDetail } from '@/components/tenants/TenantDetail';
 
 export default function Tenants() {
+  const [viewMode, setViewMode] = useViewMode('tenants');
   const { t } = useTranslation();
   const { toast } = useToast();
   const { tenants, isLoading, updateTenant, deleteTenant } = useTenants();
-  const { registrations } = usePendingRegistrations();
   const { user } = useAuth();
-
-  const pendingTenantRegistrations = registrations.filter(
-    r => r.requestedRole === 'tenant' && r.status === 'pending'
-  );
 
   const isLandlordOrAdmin =
     user?.role === 'landlord' || user?.role === 'super_admin';
@@ -74,7 +72,10 @@ const filteredTenants = tenants.filter((tenant) => {
     unit.includes(searchTerm);
 
   if (activeTab === "all") return matchesSearch;
-  return matchesSearch && tenant.status === activeTab;
+  const expectedStatus = activeTab === 'active' ? 'ACTIVE'
+    : activeTab === 'pending' ? 'PENDING'
+    : activeTab === 'inactive' ? 'MOVED_OUT' : activeTab.toUpperCase();
+  return matchesSearch && tenant.status === expectedStatus;
 });
 
   const stats = {
@@ -165,6 +166,7 @@ const filteredTenants = tenants.filter((tenant) => {
           />
         </div>
 
+        {isLandlordOrAdmin && <Button variant="outline" asChild><Link to="/movements/history">Movements</Link></Button>}
         {isLandlordOrAdmin && (
           <Button onClick={() => setShowInviteDialog(true)}>
             <UserPlus className="h-4 w-4 mr-2" />
@@ -183,32 +185,44 @@ const filteredTenants = tenants.filter((tenant) => {
           {isLandlordOrAdmin && (
             <TabsTrigger value="approvals">
               Approvals
-              {pendingTenantRegistrations.length > 0 && (
-                <span className="ml-2 h-5 w-5 rounded-full bg-destructive text-xs flex items-center justify-center">
-                  {pendingTenantRegistrations.length}
-                </span>
-              )}
+
             </TabsTrigger>
           )}
         </TabsList>
 
+      <div className="flex justify-end mb-3"><ViewModeToggle value={viewMode} onChange={setViewMode} /></div>
         <TabsContent value={activeTab} className="mt-6">
           {activeTab === 'approvals' ? (
-            <TenantApprovals />
+            <div className="space-y-6">
+              <TenantWorkflowApprovals />
+            </div>
           ) : isLoading ? (
             <div className="flex justify-center py-12">Loading…</div>
           ) : filteredTenants.length ? (
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredTenants.map((tenant) => (
-                <TenantCard
-                  key={tenant.id}
-                  tenant={tenant}
-                  onView={setSelectedTenant}
-                  onEdit={setEditingTenant}
-                  onDelete={setDeletingTenant}
-                />
-              ))}
-            </div>
+            viewMode === 'list' ? (
+              <RecordListTable records={filteredTenants} getKey={tenant=>tenant.id}
+                columns={[
+                  {key:'name',header:'Tenant',render:tenant=><span className="font-medium">{tenant.firstName} {tenant.lastName}</span>},
+                  {key:'email',header:'Email',render:tenant=>tenant.email},
+                  {key:'phone',header:'Phone',render:tenant=>tenant.phone||'—'},
+                  {key:'property',header:'Property',render:tenant=>tenant.propertyName||'—'},
+                  {key:'unit',header:'Unit',render:tenant=>tenant.unitNumber||'—'},
+                  {key:'status',header:'Status',render:tenant=>tenant.status.replaceAll('_',' ')},
+                ]}
+                actions={tenant=>[
+                  {label:'View tenant',onSelect:()=>setSelectedTenant(tenant)},
+                  ...(isLandlordOrAdmin?[
+                    {label:'Edit tenant',onSelect:()=>setEditingTenant(tenant)},
+                    {label:'Delete tenant',separatorBefore:true,destructive:true,onSelect:()=>setDeletingTenant(tenant)}
+                  ]:[])
+                ]}
+              />
+            ) : (
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {filteredTenants.map(tenant=><TenantCard key={tenant.id} tenant={tenant}
+                  onView={setSelectedTenant} onEdit={setEditingTenant} onDelete={setDeletingTenant}/>)}
+              </div>
+            )
           ) : (
             <Card>
               <CardContent className="py-12 text-center">
