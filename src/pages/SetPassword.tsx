@@ -22,7 +22,7 @@ import { PasswordStrengthIndicator } from "@/components/auth/PasswordStrengthInd
 ========================= */
 const schema = z
   .object({
-    password: z.string().min(12, "Password must be at least 12 characters"),
+    password: z.string().min(12, "Password must be at least 12 characters").refine(p => p.trim().length > 0 && new TextEncoder().encode(p).length <= 72, "Password must not be blank or exceed 72 UTF-8 bytes"),
     confirmPassword: z.string(),
   })
   .refine((d) => d.password === d.confirmPassword, {
