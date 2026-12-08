@@ -26,6 +26,7 @@ import TenantMovements from "./pages/TenantMovements";
 import Billing from "./pages/Billing";
 import Expenses, {expensesEnabled} from "./pages/Expenses";
 import PaymentPlans, {paymentPlansEnabled} from "./pages/PaymentPlans";
+import FinanceOversight, {oversightEnabled} from "./pages/FinanceOversight";
 import Maintenance from "./pages/Maintenance";
 import Messages from "./pages/Messages";
 import Reports from "./pages/Reports";
@@ -89,7 +90,9 @@ const App = () => (
 
                 {/* Landlord and Super Admin routes */}
                 {expensesEnabled && <Route path="/expenses" element={<ProtectedRoute allowedRoles={["landlord"]}><Expenses /></ProtectedRoute>} />}
+                {oversightEnabled && <Route path="/finance-oversight/expenses" element={<ProtectedRoute allowedRoles={["super_admin"]}><FinanceOversight /></ProtectedRoute>} />}
                 {paymentPlansEnabled && <Route path="/payment-centre" element={<ProtectedRoute allowedRoles={["landlord"]}><PaymentPlans /></ProtectedRoute>} />}
+                {oversightEnabled && <Route path="/finance-oversight/payment-centre" element={<ProtectedRoute allowedRoles={["super_admin"]}><FinanceOversight payments /></ProtectedRoute>} />}
                 {identityPoolEnabled && <Route path="/identity-management" element={<ProtectedRoute allowedRoles={["super_admin","landlord"]}><IdentityPool /></ProtectedRoute>} />}
                 <Route
                   path="/dashboard"
