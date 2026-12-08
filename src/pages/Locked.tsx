@@ -60,7 +60,24 @@ export default function Locked(){
  };
  const switchAccount=(recover=false)=>{if(pending)return;discardLockInfo();navigate(recover&&managed?'/activate-account':'/auth',{replace:true,state:recover?{recover:true}:undefined});};
  return <main className="relative flex min-h-[100dvh] min-w-0 flex-col overflow-x-hidden bg-background">
-   <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(20,184,166,.13),transparent_48%),radial-gradient(ellipse_at_bottom_left,rgba(15,23,42,.08),transparent_55%)] dark:bg-[radial-gradient(ellipse_at_top_right,rgba(20,184,166,.18),transparent_50%)]"/>
+   <style>{`
+     @keyframes harmony-lock-drift-a {
+       0%, 100% { transform: translate3d(-7%, -5%, 0) scale(1); }
+       50% { transform: translate3d(12%, 10%, 0) scale(1.12); }
+     }
+     @keyframes harmony-lock-drift-b {
+       0%, 100% { transform: translate3d(8%, 8%, 0) scale(1.05); }
+       50% { transform: translate3d(-12%, -9%, 0) scale(.94); }
+     }
+     @media (prefers-reduced-motion: no-preference) {
+       .harmony-lock-glow-a { animation: harmony-lock-drift-a 28s ease-in-out infinite; }
+       .harmony-lock-glow-b { animation: harmony-lock-drift-b 36s ease-in-out infinite; }
+     }
+   `}</style>
+   <div aria-hidden="true" data-testid="lock-ambient-background" className="pointer-events-none absolute inset-0 overflow-hidden bg-[radial-gradient(ellipse_at_top_right,rgba(20,184,166,.10),transparent_55%)] dark:bg-[radial-gradient(ellipse_at_top_right,rgba(20,184,166,.12),transparent_55%)]">
+     <div className="harmony-lock-glow-a absolute -inset-[18%] bg-[radial-gradient(ellipse_at_25%_35%,rgba(20,184,166,.18),transparent_46%)] dark:bg-[radial-gradient(ellipse_at_25%_35%,rgba(20,184,166,.23),transparent_46%)]"/>
+     <div className="harmony-lock-glow-b absolute -inset-[18%] bg-[radial-gradient(ellipse_at_75%_65%,rgba(59,130,246,.12),transparent_45%)] dark:bg-[radial-gradient(ellipse_at_75%_65%,rgba(59,130,246,.20),transparent_45%)]"/>
+   </div>
    <header className="relative flex items-center justify-between gap-3 px-4 py-4 sm:px-8"><HarmonyBrand/><ThemeSwitcher/></header>
    <div className="relative flex flex-1 flex-col items-center justify-center gap-5 px-4 py-5 sm:gap-7 sm:px-6">
     <div className="text-center"><p className="text-5xl font-semibold leading-none tracking-tight tabular-nums sm:text-6xl">{new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit',hour12:false}).format(now)}</p><p className="mt-2 text-sm text-muted-foreground sm:text-base">{new Intl.DateTimeFormat(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'}).format(now)}</p></div>
