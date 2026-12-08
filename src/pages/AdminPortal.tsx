@@ -1,7 +1,7 @@
 import { ViewModeToggle, useViewMode } from '@/components/ui/view-mode-toggle';
 import { ResponsiveTableView } from '@/components/ui/responsive-table-view';
 import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PropertyApi } from '@/api/service/add.apartments.service.api';
 import { useTranslation } from 'react-i18next';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
@@ -68,7 +68,9 @@ import { useTenants } from '@/hooks/useTenants';
 import { useBilling } from '@/hooks/useBilling';
 import { useInAppNotifications } from '@/hooks/useInAppNotifications';
 import { useLandlords } from '@/hooks/useLandlords';
-import { getAuditLogs, getActivitySummary } from '@/services/auditService';
+import { apiRequest } from '@/api/https';
+import { type AuditRecord, actorLabel, auditIdentity, actionLabel } from '@/lib/auditRecords';
+import { Link } from 'react-router-dom';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { SystemLockControl } from '@/components/admin/SystemLockControl';
@@ -120,8 +122,9 @@ const [approvalLoading, setApprovalLoading] = useState(false);
   const [inviteStartRole, setInviteStartRole] = useState<'TENANT' | 'LANDLORD'>('TENANT');
    const [showAssignPropertiesDialog, setShowAssignPropertiesDialog] = useState(false);
   const [assignPropertiesLandlord, setAssignPropertiesLandlord] = useState<LandlordTypes  | null>(null);
-  const auditLogs = getAuditLogs();
-  const activitySummary = getActivitySummary();
+  const auditQuery=useQuery({queryKey:['admin-audit-records',user?.id],queryFn:()=>apiRequest<null,{content:AuditRecord[];totalElements:number}>({path:'/api/audit-logs/mine?page=0&size=50',method:'GET'}),enabled:user?.role==='super_admin',retry:false,refetchInterval:60000});
+  const auditLogs=auditQuery.data?.content??[];
+  const activitySummary={bySeverity:{info:auditLogs.filter(l=>(l.severity||'INFO').toLowerCase()==='info').length,warning:auditLogs.filter(l=>l.severity?.toLowerCase()==='warning').length,critical:auditLogs.filter(l=>l.severity?.toLowerCase()==='critical').length}};
 
 
   // const inviteUser = 
@@ -360,7 +363,7 @@ const [approvalLoading, setApprovalLoading] = useState(false);
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground">Audit Events</p>
-                  <p className="text-xl font-bold">{auditLogs.length}</p>
+                  <p className="text-xl font-bold">{auditQuery.isError?'—':auditQuery.data?.totalElements??'—'}</p>
                 </div>
               </div>
             </CardContent>
@@ -406,7 +409,7 @@ const [approvalLoading, setApprovalLoading] = useState(false);
                   {landlords.slice(0, 5).map((landlord) => (
                     <div
                       key={landlord.id}
-                      className="flex items-center justify-between p-3 bg-muted/50 rounded-lg"
+                      className="flex flex-wrap items-start justify-between gap-3 p-3 bg-muted/50 rounded-lg"
                     >
                       <div className="flex items-center gap-3">
                         <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold">
@@ -446,7 +449,7 @@ const [approvalLoading, setApprovalLoading] = useState(false);
               {/* Activity Summary */}
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-lg">Activity Summary</CardTitle>
+                  <CardTitle className="text-lg">Recent Activity Summary</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="grid grid-cols-3 gap-4">
@@ -471,13 +474,13 @@ const [approvalLoading, setApprovalLoading] = useState(false);
                         key={log.id}
                         className="flex items-center justify-between text-sm py-2 border-b last:border-0"
                       >
-                        <span className="text-muted-foreground">{log.action}</span>
+                        <span className="text-muted-foreground">{actionLabel(log.action)} · {auditIdentity(log)}</span>
                         <Badge variant="outline" className="text-xs">
                           {log.severity}
                         </Badge>
                       </div>
                     ))}
-                    {auditLogs.length === 0 && (
+                    {!auditQuery.isLoading&&!auditQuery.isError&&auditLogs.length === 0 && (
                       <p className="text-center text-muted-foreground py-4">No recent activity</p>
                     )}
                   </div>
@@ -780,11 +783,14 @@ const [approvalLoading, setApprovalLoading] = useState(false);
               <CardHeader>
                 <CardTitle>System Audit Logs</CardTitle>
                 <CardDescription>
-                  View all system activities and security events
+                  Recent persisted system activity and security events
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="space-y-3">
+                  <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" asChild><Link to="/audit-logs">Open audit register</Link></Button><Button variant="outline" size="sm" onClick={()=>void auditQuery.refetch()} disabled={auditQuery.isFetching}>Refresh</Button></div>
+                  {auditQuery.isLoading&&<p role="status" className="text-sm text-muted-foreground">Loading recorded events…</p>}
+                  {auditQuery.isError&&<p role="alert" className="text-sm text-destructive">Unable to retrieve audit events.</p>}
                   {auditLogs.slice(0, 20).map((log) => (
                     <div
                       key={log.id}
@@ -793,24 +799,25 @@ const [approvalLoading, setApprovalLoading] = useState(false);
                       <div className="flex items-center gap-3">
                         <div
                           className={`w-2 h-2 rounded-full ${
-                            log.severity === 'critical'
+                            log.severity?.toLowerCase() === 'critical'
                               ? 'bg-destructive'
-                              : log.severity === 'warning'
+                              : log.severity?.toLowerCase() === 'warning'
                               ? 'bg-warning'
                               : 'bg-info'
                           }`}
                         />
                         <div>
-                          <p className="font-medium">{log.action}</p>
+                          <p className="font-medium break-words">{actionLabel(log.action)}</p>
                           <p className="text-sm text-muted-foreground">
-                            {log.userName} • {log.userRole}
+                            {auditIdentity(log)} · {log.userRole||actorLabel(log)}
+                          </p><p className="text-xs text-muted-foreground break-all">Username: {log.username||'—'} · Email: {log.userEmail||'—'}</p><p className="text-xs text-muted-foreground break-words">{log.entityType}{log.entityId==null?'':' #'+log.entityId} · {log.details||'—'}
                           </p>
                         </div>
                       </div>
                       <div className="text-right">
                         <Badge variant="outline">{log.severity}</Badge>
                         <p className="text-xs text-muted-foreground mt-1">
-                          {typeof log.timestamp === 'string' ? formatDate(log.timestamp) : formatDate(log.timestamp.toISOString())}
+                          {formatDate(log.createdAt)}
                         </p>
                       </div>
                     </div>
