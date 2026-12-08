@@ -7,7 +7,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, A
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, UserPlus } from "lucide-react";
+import { Building2, CheckCircle2, Loader2, Mail, Search, ShieldCheck, UserPlus, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import type { UserRole } from "@/contexts/AuthContext";
 import { inviteUserService, invitationApi, type InviteOptions, type InviteSummary, type InvitationHistory, type InviteUserPayload, managedInvitationApi, type PrivateInvitation } from "@/api/service/invite.user.service.api";
@@ -28,6 +28,7 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
   const [managedAvailable,setManagedAvailable] = useState(false);
   const [scopes,setScopes] = useState<IdentityScope[]>([]);
   const [landlordId,setLandlordId] = useState<number|null>(null);
+  const [landlordSearch,setLandlordSearch] = useState("");
   const [privateInvite,setPrivateInvite] = useState<PrivateInvitation|null>(null);
   const managed = method==="MANAGED";
   const managedFlag = process.env.NEXT_PUBLIC_IAM_MANAGED_INVITATIONS_ENABLED==="true"
@@ -84,6 +85,7 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
       setMethod("EMAIL");
       setPrivateInvite(null);
       setLandlordId(null);
+      setLandlordSearch("");
       setManagedAvailable(false);
       setScopes([]);
       setCompanyId(null);
@@ -103,6 +105,8 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
     ? ownCompanyId : companyId;
 
   const selectedScope=scopes.find(scope=>scope.landlordId===landlordId);
+  const scopeQuery=landlordSearch.trim().toLocaleLowerCase();
+  const matchingScopes=scopes.filter(scope=>!scopeQuery||[scope.landlordName,scope.companyName,scope.label].some(value=>value?.toLocaleLowerCase().includes(scopeQuery)));
   const properties = options.properties.filter(p =>
     managed ? selectedScope!==undefined && p.companyId===selectedScope.companyId && (selectedScope.propertyIds??[]).includes(p.id) :
     role !== "LANDLORD" || effectiveCompanyId === null || p.companyId === effectiveCompanyId
@@ -222,9 +226,9 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
   return (
     <>
     <Dialog open={open} onOpenChange={value=>{if(!working)onOpenChange(value);}}>
-      <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="w-[calc(100%-1.5rem)] sm:max-w-2xl max-h-[92dvh] overflow-y-auto p-4 sm:p-6">
         <DialogHeader>
-          <DialogTitle>Invite user</DialogTitle>
+          <DialogTitle className="flex items-center gap-2 text-xl"><UserPlus className="h-5 w-5 text-primary" aria-hidden="true"/>Invite {initialRole==="EMPLOYEE"?"employee":initialRole==="TENANT"?"tenant":"user"}</DialogTitle>
           <DialogDescription>Invitations expire after 48 hours. Landlords may invite colleagues into their company, employees for assigned properties and tenants for vacant units.</DialogDescription>
         </DialogHeader>
         {loading && <p className="text-sm text-muted-foreground">Loading available properties and invitations…</p>}
@@ -246,13 +250,13 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
             <div className="space-y-2">
               <Label>Invitation method</Label>
               <div className="grid gap-2 sm:grid-cols-2">
-                <label className="flex items-start gap-2 rounded-md border p-3 text-sm cursor-pointer">
-                  <input type="radio" name="invitation-method" checked={!managed} disabled={working} onChange={()=>{setMethod("EMAIL");setPropertyIds([]);setUnitId(null);}} />
-                  <span><strong>Personal email</strong><span className="block text-xs text-muted-foreground">Email invitation and email OTP.</span></span>
+                <label className={`relative flex min-w-0 items-start gap-3 rounded-xl border p-4 text-sm cursor-pointer transition-colors ${!managed?"border-primary bg-primary/5 ring-1 ring-primary/30":"bg-card hover:border-primary/50"}`}>
+                  <input className="mt-1 accent-primary" type="radio" name="invitation-method" checked={!managed} disabled={working} onChange={()=>{setMethod("EMAIL");setPropertyIds([]);setUnitId(null);}} />
+                  <span className="min-w-0"><Mail className="mb-2 h-5 w-5 text-primary" aria-hidden="true"/><strong>Personal email</strong><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">Email invitation and email OTP.</span></span>
                 </label>
-                <label className="flex items-start gap-2 rounded-md border p-3 text-sm cursor-pointer">
-                  <input type="radio" name="invitation-method" checked={managed} disabled={working} onChange={()=>{setMethod("MANAGED");setEmail("");setLandlordId(scopes.length===1?scopes[0].landlordId:null);setPropertyIds([]);setUnitId(null);}} />
-                  <span><strong>System-managed identity</strong><span className="block text-xs text-muted-foreground">No personal email. One private onboarding link and password plus authenticator or passkey.</span></span>
+                <label className={`relative flex min-w-0 items-start gap-3 rounded-xl border p-4 text-sm cursor-pointer transition-colors ${managed?"border-primary bg-primary/5 ring-1 ring-primary/30":"bg-card hover:border-primary/50"}`}>
+                  <input className="mt-1 accent-primary" type="radio" name="invitation-method" checked={managed} disabled={working} onChange={()=>{setMethod("MANAGED");setEmail("");setLandlordSearch("");setLandlordId(scopes.length===1?scopes[0].landlordId:null);setPropertyIds([]);setUnitId(null);}} />
+                  <span className="min-w-0"><ShieldCheck className="mb-2 h-5 w-5 text-primary" aria-hidden="true"/><strong>System-managed identity</strong><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">Private onboarding link. No personal email required. Secure sign-in with password and authenticator or passkey.</span></span>
                 </label>
               </div>
             </div>
@@ -262,13 +266,24 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
             <Input id="invite-email" type="email" required value={email}
               onChange={e => setEmail(e.target.value)} />
           </div>}
-          {managed && <div className="space-y-1">
-            <Label>Landlord scope</Label>
-            <Select value={landlordId===null?"":String(landlordId)} onValueChange={value=>{setLandlordId(Number(value));setPropertyIds([]);setUnitId(null);}}>
-              <SelectTrigger><SelectValue placeholder="Select landlord" /></SelectTrigger>
-              <SelectContent>{scopes.map(scope=><SelectItem key={scope.landlordId} value={String(scope.landlordId)}>{scope.label}</SelectItem>)}</SelectContent>
-            </Select>
-            <p className="text-xs text-muted-foreground">Only properties assigned to this landlord can be selected. The system allocates the next available identity when you create the invitation.</p>
+          {managed && <div className="space-y-3 rounded-xl border bg-card p-3 sm:p-4">
+            <div><Label htmlFor="invite-landlord-search" className="text-sm font-semibold">Select landlord</Label><p className="mt-1 text-xs text-muted-foreground">Choose the landlord responsible for this invitation.</p></div>
+            {selectedScope && <div className="flex min-w-0 items-center gap-3 rounded-lg border border-primary/40 bg-primary/5 p-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><UserRound className="h-5 w-5" aria-hidden="true"/></span>
+              <div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold">{selectedScope.landlordName||selectedScope.label}</p>{selectedScope.companyName&&<p className="break-words text-xs text-muted-foreground">{selectedScope.companyName}</p>}<p className="text-xs text-muted-foreground">{selectedScope.propertyIds?.length??0} assigned properties</p></div>
+              <CheckCircle2 className="h-5 w-5 shrink-0 text-primary" aria-label="Selected"/>
+            </div>}
+            <div className="relative"><Search className="absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" aria-hidden="true"/><Input id="invite-landlord-search" placeholder="Search by landlord or company name" className="pl-9" value={landlordSearch} disabled={working||loading} onChange={e=>setLandlordSearch(e.target.value)}/></div>
+            <fieldset className="max-h-52 space-y-1 overflow-y-auto overscroll-contain pr-1" disabled={working||loading}>
+              <legend className="sr-only">Authorized landlords</legend>
+              {matchingScopes.map(scope=><label key={scope.landlordId} className={`flex min-w-0 cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring ${landlordId===scope.landlordId?"border-primary bg-primary/5":"border-transparent hover:bg-muted/60"}`}>
+                <input type="radio" className="shrink-0 accent-primary" name="invite-landlord" checked={landlordId===scope.landlordId} onChange={()=>{setLandlordId(scope.landlordId);setPropertyIds([]);setUnitId(null);}}/>
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground"><UserRound className="h-4 w-4" aria-hidden="true"/></span>
+                <span className="min-w-0 flex-1"><span className="block break-words text-sm font-medium">{scope.landlordName||scope.label}</span>{scope.companyName&&<span className="mt-0.5 block break-words text-xs text-muted-foreground">{scope.companyName}</span>}<span className="mt-0.5 block text-xs text-muted-foreground">{scope.propertyIds?.length??0} assigned properties</span></span>
+              </label>)}
+              {!matchingScopes.length&&<p className="px-2 py-3 text-sm text-muted-foreground" role="status">{loading?"Loading landlords…":"No matching landlords."}</p>}
+            </fieldset>
+            <p className="text-xs leading-relaxed text-muted-foreground">Only properties assigned to the selected landlord are available. A system identity is allocated automatically.</p>
           </div>}
           <div className="space-y-1">
             <Label>User role</Label>
@@ -305,8 +320,8 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
               )}
             </div>
           )}
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">Assigned {role === "TENANT" ? "property" : "properties"} {role === "LANDLORD" && <span className="font-normal text-muted-foreground">(optional)</span>}</legend>
+          <fieldset className="space-y-2 rounded-xl border p-3 sm:p-4">
+            <legend className="px-1 text-sm font-semibold">Assigned {role === "TENANT" ? "property" : "properties"} {role === "LANDLORD" && <span className="font-normal text-muted-foreground">(optional)</span>}</legend>
             {role === "LANDLORD" && (
               <p className="text-xs text-muted-foreground">
                 You can invite a landlord without assigning properties. After approval, they can create properties within their company.
@@ -316,11 +331,11 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
               {managed ? !selectedScope?"Select a landlord first.":!Array.isArray(selectedScope.propertyIds)?"Update or restart the backend to load landlord property assignments.":"No eligible properties are assigned to this landlord." : role === "LANDLORD" ? "No properties in this company yet. You can still send the invitation." : "No available properties."}
             </p>}
             {properties.map(property => (
-              <label key={property.id} className="flex items-center gap-2 text-sm">
+              <label key={property.id} className={`flex min-w-0 cursor-pointer items-center gap-3 rounded-lg border p-3 text-sm ${propertyIds.includes(property.id)?"border-primary bg-primary/5":"hover:bg-muted/50"}`}>
                 <input type="checkbox" checked={propertyIds.includes(property.id)}
                   onChange={e => toggleProperty(property.id, e.target.checked)}
                   disabled={working} />
-                {property.name}
+                <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true"/><span className="min-w-0 break-words">{property.name}</span>
               </label>
             ))}
           </fieldset>
@@ -336,7 +351,7 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
               </Select>
             </div>
           )}
-          <DialogFooter>
+          <DialogFooter className="gap-2 border-t pt-4">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
             <Button type="submit" disabled={working || loading || managedScopeInvalid || (managed && (!managedAvailable || !landlordId)) || (role === "LANDLORD" ? effectiveCompanyId === null : !selectedProperties.length || (role === "TENANT" && !selectedUnitValid))}>
               {working ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <UserPlus className="h-4 w-4 mr-2" />}
