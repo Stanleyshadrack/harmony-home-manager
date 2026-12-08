@@ -14,7 +14,7 @@ try{
   await context.addInitScript(({token,theme})=>{sessionStorage.setItem('accessToken',token);sessionStorage.setItem('refreshToken','mock-refresh');sessionStorage.setItem('apartment:tab-only-auth','true');localStorage.setItem('theme',theme);},{token,theme});
   const page=await context.newPage();
   const properties=[{id:11,name:'Heights',merchant_id:null,reserved_by_other_scope:false},{id:12,name:'LCM Apartments',merchant_id:null,reserved_by_other_scope:false},{id:13,name:'Example Property',merchant_id:null,reserved_by_other_scope:false}];
-  const accounts=[];
+  const accounts=[], evidence=[];
   await context.route('**/*',async route=>{
    const url=new URL(route.request().url());if(url.origin!==new URL(base).origin)return route.abort();
    const p=url.pathname;
@@ -28,6 +28,15 @@ try{
    if(p==='/api/collections/merchants'&&route.request().method()==='POST'){
     const r=route.request().postDataJSON();assert.equal(r.integrationMode,'MANUAL');assert.equal(r.environment,'MANUAL');assert.deepEqual(r.propertyIds,[11,12]);assert.equal('consumerSecret' in r,false);
     const m={...r,id:21,status:'DRAFT',credentialsConfigured:false};accounts.push(m);properties.filter(p=>r.propertyIds.includes(p.id)).forEach(p=>p.merchant_id=21);return route.fulfill({json:m});
+   }
+   if(p==='/api/collections/ownership/21')return route.fulfill({json:{ownershipStatus:accounts[0]?.ownershipStatus??'NOT_SUBMITTED',reviewRound:accounts[0]?.status==='PENDING_VERIFICATION'?1:0,evidence,reviews:[]}});
+   if(p==='/api/collections/ownership/21/evidence'&&route.request().method()==='POST'){
+    const r=route.request().postDataJSON();assert.equal(r.kind,'MERCHANT_CONFIRMATION');assert.ok(r.base64.length>20);
+    const e={id:'a0000000-0000-4000-8000-000000000001',evidence_kind:r.kind,byte_size:100,created_at:'2026-12-09T00:00:00Z'};
+    evidence.push(e);return route.fulfill({json:{id:e.id,kind:r.kind}});
+   }
+   if(p==='/api/collections/merchants/21/submit'&&route.request().method()==='POST'){
+    assert.equal(evidence.length,1);accounts[0].status='PENDING_VERIFICATION';accounts[0].ownershipStatus='UNDER_REVIEW';return route.fulfill({json:accounts[0]});
    }
    return route.fulfill({status:404,json:{message:'Mock endpoint not supplied'}});
   });
@@ -53,8 +62,57 @@ try{
    await page.getByText('Till 1234567',{exact:true}).waitFor();
    assert.equal(await overflow(),false,'registry page overflow');
    await page.screenshot({path:'collections-qa-screenshots/registry-'+width+'-'+theme+'.png'});
+   await page.getByRole('button',{name:'Ownership evidence',exact:true}).click();
+   await dialog.getByLabel('Evidence image (PNG or JPEG, max 1 MiB)').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/hI0AAAAASUVORK5CYII=','base64')});
+   await dialog.getByRole('button',{name:'Upload evidence'}).click();
+   await dialog.getByRole('button',{name:'Download',exact:true}).waitFor();
+   assert.equal(await overflow(),false,'ownership page overflow');
+   await page.screenshot({path:'collections-qa-screenshots/ownership-'+width+'-'+theme+'.png'});
+   await dialog.getByRole('button',{name:'Close',exact:true}).last().click();
+   await page.getByRole('button',{name:'Submit for verification'}).click();
+   await dialog.getByRole('button',{name:'Submit',exact:true}).click();
+   await page.getByText('Ownership: UNDER REVIEW',{exact:true}).waitFor();
    console.log('PASS',width,theme);
   }catch(e){await page.screenshot({path:'collections-qa-screenshots/failure-'+width+'-'+theme+'.png'});console.log('Failure route:',new URL(page.url()).pathname);throw e;}
+  finally{await context.close();}
+ }
+ for(const width of [320,1440])for(const theme of ['light','dark']){
+  const context=await browser.newContext({viewport:{width,height:900},colorScheme:theme,serviceWorkers:'block'});
+  const adminToken=encode({alg:'HS256',typ:'JWT'})+'.'+encode({sub:'admin@example.test',role:'SUPER_ADMIN',userId:92,exp:Math.floor(Date.now()/1000)+3600})+'.mock';
+  await context.addInitScript(({token,theme})=>{sessionStorage.setItem('accessToken',token);sessionStorage.setItem('refreshToken','mock-refresh');sessionStorage.setItem('apartment:tab-only-auth','true');localStorage.setItem('theme',theme);},{token:adminToken,theme});
+  const page=await context.newPage();let reviewed=false;
+  const merchant={id:21,landlord_id:11,company_id:10,display_name:'Example merchant',business_name:'Example business',account_type:'TILL',receiving_number:'1234567',business_shortcode:null,store_number:'234567',head_office_number:null,environment:'MANUAL',ownership_round:1};
+  await context.route('**/*',async route=>{
+   const u=new URL(route.request().url());if(u.origin!==new URL(base).origin)return route.abort();
+   if(!u.pathname.startsWith('/api/'))return route.continue();
+   const p=u.pathname;
+   if(p==='/api/auth/me')return route.fulfill({json:{id:92,email:'admin@example.test',role:'SUPER_ADMIN',settlementOnly:false}});
+   if(p==='/api/users/me')return route.fulfill({json:{id:92,firstName:'Example',lastName:'Reviewer'}});
+   if(p==='/api/system-maintenance/status'||p==='/api/system-maintenance/me')return route.fulfill({json:{enabled:false}});
+   if(p==='/api/collections/merchants/oversight')return route.fulfill({json:[]});
+   if(p==='/api/collections/ownership/queue')return route.fulfill({json:reviewed?[]:[merchant]});
+   if(p==='/api/collections/ownership/21')return route.fulfill({json:{ownershipStatus:reviewed?'VERIFIED':'UNDER_REVIEW',reviewRound:1,evidence:[{id:'a0000000-0000-4000-8000-000000000001',evidence_kind:'MERCHANT_CONFIRMATION',byte_size:100,created_at:'2026-12-09T00:00:00Z'}],reviews:[]}});
+   if(p==='/api/collections/ownership/21/decision'&&route.request().method()==='POST'){
+    const r=route.request().postDataJSON();assert.equal(r.decision,'VERIFIED');assert.equal(r.reviewRound,1);assert.equal(r.merchantDetailsMatched,true);assert.equal(r.authorityConfirmed,true);assert.equal(r.independentConfirmation,true);assert.ok(r.reference);reviewed=true;
+    return route.fulfill({json:{ownershipStatus:'VERIFIED',merchantStatus:'PENDING_VERIFICATION',productionActivationEnabled:false}});
+   }
+   return route.fulfill({status:404,json:{message:'Mock endpoint not supplied'}});
+  });
+  try{
+   await page.goto(base+'/settings');await page.getByRole('tab',{name:'Payment Integrations'}).click({timeout:30000});
+   await page.getByRole('button',{name:'Review evidence'}).click();
+   const dialog=page.getByRole('dialog');
+   await dialog.getByLabel('Decision',{exact:true}).selectOption('VERIFIED');
+   await dialog.getByLabel('Review explanation').fill('Synthetic independent confirmation');
+   assert.equal(await dialog.getByRole('button',{name:'Record decision'}).isDisabled(),true);
+   await dialog.getByText('Business name and receiving number match independently confirmed records',{exact:true}).click();
+   await dialog.getByText('Landlord is authorized to use this account',{exact:true}).click();
+   await dialog.getByText('Independent confirmation obtained, not just uploaded evidence',{exact:true}).click();
+   await dialog.getByLabel('Non-secret confirmation reference').fill('TEST-CASE-123');
+   await page.screenshot({path:'collections-qa-screenshots/admin-review-'+width+'-'+theme+'.png'});
+   await dialog.getByRole('button',{name:'Record decision'}).click();await page.getByText('No pending ownership reviews on this page.',{exact:true}).waitFor();
+   assert.equal(reviewed,true);console.log('REVIEW PASS',width,theme);
+  }catch(e){await page.screenshot({path:'collections-qa-screenshots/admin-failure-'+width+'-'+theme+'.png'});throw e;}
   finally{await context.close();}
  }
 }finally{await browser.close();}
