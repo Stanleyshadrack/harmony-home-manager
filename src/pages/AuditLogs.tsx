@@ -14,11 +14,7 @@ import { Download, RefreshCw, Shield } from 'lucide-react';
 import { apiRequest } from '@/api/https';
 import { useAuth } from '@/contexts/AuthContext';
 
-type LogEntry = {
-  id: number; action: string; entityType: string; entityId: number | null;
-  details: string | null; severity: string | null; ipAddress: string | null;
-  userEmail: string | null; createdAt: string;
-};
+import { type AuditRecord as LogEntry, actorLabel, actionLabel } from '@/lib/auditRecords';
 
 export default function AuditLogs() {
   const { user } = useAuth();
@@ -47,15 +43,19 @@ export default function AuditLogs() {
   useEffect(() => {if(user?.id) void load();}, [user?.id,user?.role]);
 
   const filtered = useMemo(() => logs.filter(log => [
-    log.action,log.entityType,log.details ?? '',log.userEmail ?? ''
+    log.action, actionLabel(log.action),log.entityType,log.details ?? '',log.userEmail ?? '',log.username??'',log.displayName??'',log.userRole??'',actorLabel(log),String(log.userId??''),log.ipAddress??''
   ].some(text => text.toLowerCase().includes(search.toLowerCase()))), [logs,search]);
 
   const exportCsv = () => {
-    const escape = (v: unknown) => '"' + String(v ?? '').replace(/"/g,'""') + '"';
+    const escape = (v: unknown) => {
+      const raw=String(v??'');
+      const safe=/^[\s]*[=+\-@\t\r]/.test(raw)?"'"+raw:raw;
+      return '"'+safe.replace(/"/g,'""')+'"';
+    };
     const lines = [
-      ['Date','Actor','Action','Severity','Entity','Details'].map(escape).join(','),
-      ...filtered.map(l => [l.createdAt,l.userEmail,l.action,l.severity,
-        l.entityType + (l.entityId == null ? '' : ' #' + l.entityId),l.details].map(escape).join(','))
+      ['Date','Actor type','User ID','Username','Email','Display name','Role','Action','Severity','Entity','Details','IP address'].map(escape).join(','),
+      ...filtered.map(l => [l.createdAt,actorLabel(l),l.userId,l.username,l.userEmail,l.displayName,l.userRole,l.action,l.severity,
+        l.entityType + (l.entityId == null ? '' : ' #' + l.entityId),l.details,l.ipAddress].map(escape).join(','))
     ];
     const url = URL.createObjectURL(new Blob(['\uFEFF',lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));
     const link = document.createElement('a');
@@ -89,7 +89,7 @@ export default function AuditLogs() {
       </CardContent></Card>
       <div className="flex items-center justify-between gap-3">
         <Input value={search} onChange={e=>setSearch(e.target.value)}
-          className="max-w-sm" placeholder="Search actor, action or details…" />
+          className="max-w-sm" placeholder="Search username, email, action or details…" />
         <ViewModeToggle value={mode} onChange={setMode}/>
       </div>
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
@@ -98,20 +98,22 @@ export default function AuditLogs() {
         <ResponsiveTableView mode={mode}>
           <Table>
             <TableHeader><TableRow>
-              <TableHead>Date</TableHead><TableHead>Actor</TableHead>
+              <TableHead>Date</TableHead><TableHead>Actor</TableHead><TableHead>Username</TableHead><TableHead>Email</TableHead>
               <TableHead>Action</TableHead><TableHead>Severity</TableHead>
-              <TableHead>Entity</TableHead><TableHead>Details</TableHead><TableHead className="text-right">Actions</TableHead>
+              <TableHead>Entity</TableHead><TableHead>Details</TableHead><TableHead>IP address</TableHead><TableHead className="text-right">Actions</TableHead>
             </TableRow></TableHeader>
             <TableBody>
               {filtered.map(log=><TableRow key={log.id}>
                 <TableCell>{format(new Date(log.createdAt),'MMM d, yyyy HH:mm')}</TableCell>
-                <TableCell className="break-all">{log.userEmail || 'System'}</TableCell>
-                <TableCell>{log.action.replace(/_/g,' ')}</TableCell>
+                <TableCell className="min-w-0 break-words"><div className="font-medium">{log.displayName||actorLabel(log)}</div>{log.userId!=null&&<div className="text-xs text-muted-foreground">User #{log.userId}{log.userRole?' · '+log.userRole:''}</div>}{log.displayName&&<div className="text-xs text-muted-foreground">{actorLabel(log)}</div>}</TableCell>
+                <TableCell className="break-all">{log.username||'—'}</TableCell>
+                <TableCell className="break-all">{log.userEmail||'—'}{(!log.actorKind||log.actorKind==='LEGACY_UNVERIFIED')&&log.userEmail&&<p className="text-xs text-muted-foreground">Current account email</p>}</TableCell>
+                <TableCell>{actionLabel(log.action)}</TableCell>
                 <TableCell><Badge variant={log.severity?.toUpperCase() === 'CRITICAL' ? 'destructive':'secondary'}>
                   {log.severity || 'INFO'}
                 </Badge></TableCell>
                 <TableCell>{log.entityType}{log.entityId==null?'':` #${log.entityId}`}</TableCell>
-                <TableCell className="break-words">{log.details || '—'}</TableCell>
+                <TableCell className="break-words">{log.details || '—'}</TableCell><TableCell className="break-all">{log.ipAddress||'—'}</TableCell>
                 <TableCell className="text-right">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -121,7 +123,7 @@ export default function AuditLogs() {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onSelect={()=>void navigator.clipboard.writeText(
-                        [log.createdAt,log.userEmail||'System',log.action,log.entityType,log.entityId??'',log.details||''].join(' | ')
+                        [log.createdAt,actorLabel(log),log.userId??'',log.username??'',log.userEmail??'',log.displayName??'',log.userRole??'',log.action,log.severity??'',log.entityType,log.entityId??'',log.details||'',log.ipAddress??''].join(' | ')
                       )}>Copy audit entry</DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -131,6 +133,8 @@ export default function AuditLogs() {
           </Table>
         </ResponsiveTableView>
       </CardContent></Card>
+      {hasMore&&<div className="flex justify-center"><Button variant="outline" disabled={loading} onClick={()=>void load(page+1)}>{loading?'Loading…':'Load more records'}</Button></div>}
+      <p className="text-xs text-muted-foreground">New events preserve identity at the time of the action. Older records may lack verified historical identity. Search and CSV apply to loaded records.</p>
     </div>
   </DashboardLayout>;
 }
