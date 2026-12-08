@@ -42,16 +42,16 @@ export function IdleLockPreferences() {
       <CardContent className="space-y-5">
         <div className="space-y-3">
           <Label>Lock after inactivity</Label>
-          <RadioGroup value={String(minutes)} onValueChange={selectMinutes} className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <RadioGroup value={String(minutes)} onValueChange={selectMinutes} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {IDLE_LOCK_OPTIONS.map(value => (
               <label key={value}
-                className={`flex min-h-20 min-w-0 items-start gap-2 rounded-xl border p-3 transition-colors ${value>max?'opacity-45 cursor-not-allowed':'cursor-pointer hover:border-primary/60'} ${minutes===value?'border-primary bg-primary/5':''}`}>
+                className={`flex min-h-16 min-w-0 items-start gap-2 rounded-xl border p-3 transition-colors ${value>max?'opacity-45 cursor-not-allowed':'cursor-pointer hover:border-primary/60'} ${minutes===value?'border-primary bg-primary/5':''}`}>
                 <RadioGroupItem disabled={value>max} value={String(value)} id={`idle-lock-${value}`}/>
                 <span className="min-w-0 font-medium">{value} {value === 1 ? 'minute' : 'minutes'}{value===5&&<span className="block text-xs font-normal text-muted-foreground">Recommended</span>}</span>
               </label>
             ))}
           </RadioGroup>
-          <p className="text-xs text-muted-foreground">Maximum for your role: {max} minutes. Existing preferences are retained within this limit.</p>
+          <p className="text-xs text-muted-foreground">Maximum permitted by your security policy: {max} minutes. Longer intervals are unavailable for your role. Sign out and sign in after a policy change to refresh your session.</p>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-4">
           <div className="space-y-1">
