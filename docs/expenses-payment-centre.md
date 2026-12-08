@@ -11,3 +11,6 @@ The dialog uses a nonshrinking header/footer and a scrollable central region, ex
 Outstanding: full accounting and report pages, detailed filters, shared expenses, category editing and subcategories, expense editing/reapproval, recurring expenses, budgets, reimbursements, salary and maintenance workflows, supplier statements, provider verification, MFA authorization, confirmed manual payments, sandbox processing, scheduling, bulk payments, reconciliation, exports, receipt extraction and production security review.
 
 Do not point a finance-enabled preview at a live database or use production accounts in tests. Existing Vercel production deployment must remain on its prior verified commit until coordinated backend migration and release gates pass.
+
+## Super Admin oversight
+`NEXT_PUBLIC_FINANCE_OVERSIGHT_ENABLED=true` (default false) requires the expense flag. The Super Admin navigation opens `/finance-oversight/expenses` and `/finance-oversight/payment-centre`, not the landlord write routes. The scope selector displays landlord and company names. Only status and audit metadata are displayed; no payment, approval, salary, amount or attachment actions exist. Enable the matching backend flag first after migration and release validation.
