@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       NEXT_PUBLIC_FINANCE_EXPENSES_ENABLED: 'true'
       NEXT_PUBLIC_FINANCE_PAYMENT_PLANS_ENABLED: 'true'
