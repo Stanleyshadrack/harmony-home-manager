@@ -23,6 +23,10 @@ export function ForcePasswordChangeForm({ email, onSuccess, onBack }: Props) {
       toast.error("Choose a password of at least 12 characters");
       return;
     }
+    if (!newPassword.trim() || new TextEncoder().encode(newPassword).length > 72) {
+      toast.error("Password must not be blank or exceed 72 UTF-8 bytes");
+      return;
+    }
     if (newPassword !== confirmPassword) {
       toast.error("New passwords do not match");
       return;
