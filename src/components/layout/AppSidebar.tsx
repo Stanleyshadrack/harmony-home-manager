@@ -96,6 +96,7 @@ const navigationGroups: NavGroup[] = [
   {id:'finance',label:'navigation.groups.finance',items:[
     {url:'/billing',icon:CreditCard,roles:managers},
     ...(process.env.NEXT_PUBLIC_FINANCE_EXPENSES_ENABLED==='true'?[{url:'/expenses',icon:Receipt,roles:['landlord'] as UserRole[]}]:[]),
+    ...(process.env.NEXT_PUBLIC_FINANCE_EXPENSES_ENABLED==='true'&&process.env.NEXT_PUBLIC_FINANCE_PAYMENT_PLANS_ENABLED==='true'?[{url:'/payment-centre',icon:CreditCard,roles:['landlord'] as UserRole[]}]:[]),
     {url:'/subscription-plans',icon:CreditCard,roles:['landlord']},
   ]},
   {id:'water',label:'navigation.groups.water',items:[
@@ -227,7 +228,7 @@ export function AppSidebar() {
                 <SidebarGroupContent id={'nav-group-'+group.id} hidden={!expanded}>
                   <SidebarMenu>
                     {group.items.map(item=>{
-                      const label=getRoleModuleLabel(item.url,userRole,item.url==='/expenses'?'Expenses':item.url.slice(1));
+                      const label=getRoleModuleLabel(item.url,userRole,item.url==='/expenses'?'Expenses':item.url==='/payment-centre'?'Payment Centre':item.url.slice(1));
                       const active=matchesRoute(location.pathname,item.url);
                       return (
                         <SidebarMenuItem key={item.url}>
