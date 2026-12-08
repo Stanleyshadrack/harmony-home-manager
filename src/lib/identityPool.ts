@@ -3,7 +3,7 @@ import { apiRequest } from '@/api/https';
 export const identityPoolEnabled = process.env.NEXT_PUBLIC_IAM_POOL_ENABLED === 'true';
 export const identityStatuses = ['AVAILABLE','RESERVED','ACTIVE','SUSPENDED','QUARANTINED','RETIRED'] as const;
 export type IdentityStatus = typeof identityStatuses[number];
-export type IdentityScope = {landlordId:number;companyId:number;label:string;propertyIds?:number[]};
+export type IdentityScope = {landlordId:number;companyId:number;label:string;propertyIds?:number[];landlordName?:string;companyName?:string};
 export type PoolIdentity = {id:number;email:string;role:string;status:IdentityStatus;landlordId:number|null;companyId:number|null};
 export type PoolPage = {items:PoolIdentity[];counts:Record<IdentityStatus,number>;total:number;page:number;size:number};
 export type GenerateIdentities = {landlordId:number;role:'EMPLOYEE'|'TENANT';count:number};
