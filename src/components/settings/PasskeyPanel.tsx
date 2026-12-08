@@ -22,10 +22,10 @@ export function PasskeyPanel(){
  const begin=(next:NonNullable<typeof action>)=>{clear();setAction(next);};
  const send=async()=>{if(lock.current||!password||managed)return;lock.current=true;setBusy(true);setError('');
   try{if(!await sendPasskeyManagementCode(password))throw new Error('Verification unavailable');setSent(true);setCode('');toast.success('Verification email accepted by the mail service.');}
-  catch{setError('Could not send a verification code. Check your password, wait at least one minute before retrying, or contact support.');}
+  catch{setError('The server did not confirm delivery. If you received a code, enter it below. Otherwise check your password and retry after one minute.');}
   finally{lock.current=false;setBusy(false);}
  };
- const submit=async(e:React.FormEvent)=>{e.preventDefault();if(!action||lock.current||(!managed&&!sent)||!password||!/^\d{6}$/.test(code))return;lock.current=true;setBusy(true);setError('');
+ const submit=async(e:React.FormEvent)=>{e.preventDefault();if(!action||lock.current||!password||!/^\d{6}$/.test(code))return;lock.current=true;setBusy(true);setError('');
   try{
    const ok=action.kind==='register'?await registerPasskey(password,code):await removePasskey(action.id,password,code);
    if(!ok)throw new Error('Operation not verified');
@@ -45,10 +45,10 @@ export function PasskeyPanel(){
  <form className="flex min-h-0 flex-col overflow-hidden" onSubmit={submit}><div className="min-h-0 space-y-3 overflow-y-auto p-4">
  <div className="space-y-1.5"><Label htmlFor="passkey-password">Current password</Label><Input id="passkey-password" type="password" required value={password} disabled={busy} onChange={e=>{setPassword(e.target.value);setCode('');setSent(false);}} autoComplete="current-password"/></div>
  {!managed&&<Button type="button" variant="outline" disabled={busy||!password||sent} onClick={()=>void send()}>{busy&&!sent?'Requesting…':sent?'Code requested':'Send verification code'}</Button>}
- {(managed||sent)&&<div className="space-y-1.5"><Label htmlFor="passkey-code">{managed?'Authenticator code':'Email verification code'}</Label><Input id="passkey-code" inputMode="numeric" pattern="[0-9]{6}" required maxLength={6} disabled={busy} value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,''))} autoComplete="one-time-code"/>{!managed&&<p className="text-xs text-muted-foreground">The code expires after three minutes. <button className="text-primary underline" type="button" disabled={busy} onClick={()=>{setSent(false);setCode('');}}>Request another code</button></p>}</div>}
+ {(managed||!!password)&&<div className="space-y-1.5"><Label htmlFor="passkey-code">{managed?'Authenticator code':'Email verification code'}</Label><Input id="passkey-code" inputMode="numeric" pattern="[0-9]{6}" required maxLength={6} disabled={busy} value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,''))} autoComplete="one-time-code"/>{!managed&&<p className="text-xs text-muted-foreground">Enter the code from your email. The code expires after three minutes. <button className="text-primary underline" type="button" disabled={busy} onClick={()=>{setSent(false);setCode('');}}>Request another code</button></p>}</div>}
  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
  {busy&&<p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin"/>Verifying. Complete the device prompt if shown.</p>}
- </div><DialogFooter className="shrink-0 flex-row justify-end gap-2 border-t p-4 sm:space-x-0"><Button type="button" variant="outline" disabled={busy} onClick={clear}>Cancel</Button><Button type="submit" disabled={busy||!password||(!managed&&!sent)||code.length!==6}>{action?.kind==='remove'?'Remove passkey':'Continue securely'}</Button></DialogFooter></form>
+ </div><DialogFooter className="shrink-0 flex-row justify-end gap-2 border-t p-4 sm:space-x-0"><Button type="button" variant="outline" disabled={busy} onClick={clear}>Cancel</Button><Button type="submit" disabled={busy||!password||code.length!==6}>{action?.kind==='remove'?'Remove passkey':'Continue securely'}</Button></DialogFooter></form>
  </DialogContent></Dialog>
  </CardContent></Card>;
 }
