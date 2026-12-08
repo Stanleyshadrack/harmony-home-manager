@@ -13,7 +13,7 @@ import {Check,ChevronDown,Receipt,Plus,Loader2,Paperclip} from "lucide-react";
 import {apiRequest} from "@/api/https";
 
 export const expensesEnabled=process.env.NEXT_PUBLIC_FINANCE_EXPENSES_ENABLED==="true";
-type Choice={id:number;name:string;detail?:string};
+export type Choice={id:number;name:string;detail?:string};
 type Options={properties:Choice[];units:{id:number;property_id:number;unit_number:string}[];categories:(Choice&{active:boolean;evidence_required:boolean;system_default:boolean})[];suppliers:(Choice&{active:boolean})[];electronicPaymentsEnabled:boolean};
 type Expense={id:number;reference:string;description:string;expense_date:string;due_date:string|null;amount:string;approved_amount:string;approval_status:string;classification:string;property_name:string;category_name:string;supplier_name:string|null};
 type Summary={total:number;submitted_amount:string;approved_amount:string;awaiting_review:number};
@@ -23,14 +23,14 @@ type Draft={propertyId:string;unitId:string;categoryId:string;supplierId:string;
 const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Nairobi",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const initial=():Draft=>({propertyId:"",unitId:"",categoryId:"",supplierId:"",description:"",amount:"",expenseDate:today(),dueDate:"",invoiceNumber:"",invoiceDate:"",classification:"OPERATING"});
 const errorText=(e:unknown)=>e instanceof Error?e.message:"Request failed. Try again.";
-const money=(s:string)=>{const [a,b=""]=s.split(".");return "KES "+a.replace(/\B(?=(\d{3})+(?!\d))/g,",")+"."+b.padEnd(2,"0");};
-const validAmount=(s:string)=>/^\d{1,17}(\.\d{1,2})?$/.test(s)&&/[1-9]/.test(s);
+export const money=(s:string)=>{const [a,b=""]=s.split(".");return "KES "+a.replace(/\B(?=(\d{3})+(?!\d))/g,",")+"."+b.padEnd(2,"0");};
+export const validAmount=(s:string)=>/^\d{1,17}(\.\d{1,2})?$/.test(s)&&/[1-9]/.test(s);
 function request<T>(path:string,body?:unknown){return apiRequest<unknown,T>({path:"/api/expenses"+path,method:body===undefined?"GET":"POST",body,retry:body===undefined});}
-function Pick({id,label,items,value,onChange,optional=false}:{id:string;label:string;items:Choice[];value:string;onChange:(v:string)=>void;optional?:boolean}){
+export function Pick({id,label,items,value,onChange,optional=false}:{id:string;label:string;items:Choice[];value:string;onChange:(v:string)=>void;optional?:boolean}){
  const [open,setOpen]=useState(false);
  return <div className="min-w-0 space-y-1.5"><Label htmlFor={id}>{label}</Label><Popover modal open={open} onOpenChange={setOpen}><PopoverTrigger asChild><Button id={id} type="button" variant="outline" role="combobox" aria-expanded={open} aria-label={label} className="h-11 w-full min-w-0 justify-between font-normal"><span className="truncate">{items.find(i=>String(i.id)===value)?.name||("Select "+label.toLowerCase())}</span><ChevronDown className="h-4 w-4 shrink-0"/></Button></PopoverTrigger><PopoverContent align="start" collisionPadding={12} className="z-[60] w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-1.5rem)] overflow-hidden p-0"><Command loop className="max-h-[min(18rem,var(--radix-popover-content-available-height))]"><CommandInput placeholder={"Search "+label.toLowerCase()+"…"} aria-label={"Search "+label}/><CommandList className="min-h-0 overflow-y-auto"><CommandEmpty>No matches.</CommandEmpty><CommandGroup>{optional&&<CommandItem value="none" onSelect={()=>{onChange("");setOpen(false);}}>None</CommandItem>}{items.map(i=><CommandItem key={i.id} value={String(i.id)} keywords={[i.name,i.detail||""]} onSelect={()=>{onChange(String(i.id));setOpen(false);}}><span className="min-w-0 flex-1 break-words">{i.name}{i.detail&&<span className="block text-xs text-muted-foreground">{i.detail}</span>}</span>{String(i.id)===value&&<Check className="h-4 w-4 text-primary"/>}</CommandItem>)}</CommandGroup></CommandList></Command></PopoverContent></Popover></div>;
 }
-function Shell({open,onClose,title,description,children,footer}:{open:boolean;onClose:()=>void;title:string;description:string;children:React.ReactNode;footer:React.ReactNode}){
+export function Shell({open,onClose,title,description,children,footer}:{open:boolean;onClose:()=>void;title:string;description:string;children:React.ReactNode;footer:React.ReactNode}){
  return <Dialog open={open} onOpenChange={v=>{if(!v)onClose();}}><DialogContent className="flex w-[calc(100%-1rem)] max-w-xl max-h-[calc(100dvh-1rem)] min-h-0 flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-h-[calc(100dvh-2rem)]"><DialogHeader className="shrink-0 border-b px-4 py-4 pr-14 sm:px-6"><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader><div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-6">{children}</div><div className="flex shrink-0 flex-wrap justify-end gap-2 border-t p-3 sm:px-6">{footer}</div></DialogContent></Dialog>;
 }
 async function encode(file:File){return new Promise<string>((resolve,reject)=>{const r=new FileReader();r.onerror=()=>reject(new Error("File could not be read"));r.onload=()=>resolve(String(r.result).split(",")[1]);r.readAsDataURL(file);});}
