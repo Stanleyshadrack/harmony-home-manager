@@ -226,38 +226,43 @@ export default function Billing() {
         { label: t('billing.title') },
       ]}
     >
-      <div className="min-w-0 space-y-6">
+      <div className="min-w-0 space-y-4">
         {loadError && <div role="alert" className="rounded-lg border border-destructive/50 p-3 text-sm text-destructive">
           Billing data could not be loaded: {loadError}
         </div>}
-        {/* One primary billing action; operational search belongs to the relevant tab. */}
-        <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-lg font-semibold">Billing workspace</h2>
-            <p className="text-sm text-muted-foreground">
-              Review water, reconcile charges, issue monthly invoices, then monitor tenant payments.
-            </p>
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="min-w-0">
+          <div className="flex min-w-0 flex-col gap-2 border-b pb-2 sm:flex-row sm:items-center">
+            <div className="min-w-0 flex-1 lg:hidden">
+              <Select value={activeTab} onValueChange={setActiveTab}>
+                <SelectTrigger aria-label="Billing section" className="h-10 w-full"><SelectValue/></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="overview">Overview</SelectItem>
+                  {canManageBilling && <SelectItem value="monthly">Monthly billing</SelectItem>}
+                  <SelectItem value="invoices">{t('billing.invoices')}</SelectItem>
+                  <SelectItem value="statements">Statements</SelectItem>
+                  {canManageBilling && <SelectItem value="advances">Advance payments</SelectItem>}
+                  <SelectItem value="payments">{t('billing.payments')}</SelectItem>
+                  <SelectItem value="deposits">Deposits</SelectItem>
+                  {canManageBilling && <SelectItem value="payment-settings">Settings</SelectItem>}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="hidden min-w-0 flex-1 overflow-x-auto lg:block">
+              <TabsList aria-label="Billing sections" className="inline-flex h-auto w-max justify-start gap-0.5 bg-transparent p-0">
+                <TabsTrigger value="overview" className="shrink-0 px-2.5 py-2">Overview</TabsTrigger>
+                {canManageBilling && <TabsTrigger value="monthly" className="shrink-0 px-2.5 py-2">Monthly billing</TabsTrigger>}
+                <TabsTrigger value="invoices" className="shrink-0 px-2.5 py-2">{t('billing.invoices')}</TabsTrigger>
+                <TabsTrigger value="statements" className="shrink-0 px-2.5 py-2">Statements</TabsTrigger>
+                {canManageBilling && <TabsTrigger value="advances" className="shrink-0 px-2.5 py-2">Advance payments</TabsTrigger>}
+                <TabsTrigger value="payments" className="shrink-0 px-2.5 py-2">{t('billing.payments')}</TabsTrigger>
+                <TabsTrigger value="deposits" className="shrink-0 px-2.5 py-2">Deposits</TabsTrigger>
+                {canManageBilling && <TabsTrigger value="payment-settings" className="shrink-0 px-2.5 py-2"><Settings className="mr-1.5 h-4 w-4"/>Settings</TabsTrigger>}
+              </TabsList>
+            </div>
+            {canManageBilling && activeTab==='overview' && <Button size="sm" onClick={()=>setActiveTab('monthly')} className="shrink-0"><FileText className="mr-1.5 h-4 w-4"/>Run monthly billing</Button>}
           </div>
-          {canManageBilling && (
-            <Button onClick={() => setActiveTab('monthly')} className="shrink-0">
-              <FileText className="mr-2 h-4 w-4" />Run Monthly Billing
-            </Button>
-          )}
-        </div>
 
-        <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 p-1">
-            <TabsTrigger value="overview" className="gap-2"><LayoutDashboard className="h-4 w-4"/>Overview</TabsTrigger>
-            {canManageBilling && <TabsTrigger value="monthly" className="gap-2"><FileText className="h-4 w-4"/>Monthly Billing</TabsTrigger>}
-            <TabsTrigger value="invoices" className="gap-2"><FileText className="h-4 w-4"/>{t('billing.invoices')} ({invoices.length})</TabsTrigger>
-            <TabsTrigger value="statements" className="gap-2"><FileText className="h-4 w-4"/>Statements</TabsTrigger>
-            {canManageBilling && <TabsTrigger value="advances" className="gap-2"><CreditCard className="h-4 w-4"/>Advance Payments</TabsTrigger>}
-            <TabsTrigger value="payments" className="gap-2"><CreditCard className="h-4 w-4"/>{t('billing.payments')} ({payments.length})</TabsTrigger>
-            <TabsTrigger value="deposits">Deposits</TabsTrigger>
-            {canManageBilling && <TabsTrigger value="payment-settings" className="gap-2"><Settings className="h-4 w-4"/>Settings</TabsTrigger>}
-          </TabsList>
-
-          <TabsContent value="overview" className="mt-6 space-y-5">
+          <TabsContent value="overview" className="mt-4 space-y-5">
             {canManageBilling && <section className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div><h2 className="text-base font-semibold">Financial summary</h2>
@@ -314,7 +319,7 @@ export default function Billing() {
             {loadError && <p role="alert" className="flex items-center gap-2 text-sm text-destructive"><AlertCircle className="h-4 w-4"/>{loadError}</p>}
           </TabsContent>
 
-          {canManageBilling && <TabsContent value="monthly" className="mt-6 space-y-4">
+          {canManageBilling && <TabsContent value="monthly" className="mt-4 space-y-4">
             <div className="rounded-lg border bg-muted/20 p-4">
               <h3 className="font-semibold">Monthly Billing · Review → Preview → Issue</h3>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -366,11 +371,11 @@ export default function Billing() {
               </div>
             </div>
           )}
-          {canManageBilling && <TabsContent value="advances" className="mt-6">
+          {canManageBilling && <TabsContent value="advances" className="mt-4">
             <AdvancePaymentsRegister />
           </TabsContent>}
 
-          <TabsContent value="statements" className="mt-6 space-y-4">
+          <TabsContent value="statements" className="mt-4 space-y-4">
             <Card><CardContent className="p-4 space-y-2">
               <h3 className="font-medium">Tenant account statements</h3>
               <p className="text-sm text-muted-foreground">Select a tenant from your visible invoices. The backend checks property ownership before sharing any transactions.</p>
@@ -386,7 +391,7 @@ export default function Billing() {
             {statementTenantId && <TenantStatementPanel tenantId={statementTenantId} />}
           </TabsContent>
 
-          <TabsContent value="invoices" className="mt-6">
+          <TabsContent value="invoices" className="mt-4">
             <InvoiceDispatchPanel invoices={filteredInvoices} />
             {filteredInvoices.length === 0 ? (
               <Card>
@@ -433,13 +438,13 @@ export default function Billing() {
             )}
           </TabsContent>
 
-          <TabsContent value="deposits" className="mt-6">
+          <TabsContent value="deposits" className="mt-4">
             <DepositManagementPanel/>
           </TabsContent>
-          <TabsContent value="payment-settings" className="mt-6">
+          <TabsContent value="payment-settings" className="mt-4">
             <InvoicePaymentSettingsPanel/>
           </TabsContent>
-          <TabsContent value="payments" className="mt-6">
+          <TabsContent value="payments" className="mt-4">
             {filteredPayments.length === 0 ? (
               <Card>
                 <CardContent className="flex flex-col items-center justify-center py-16 text-center">
