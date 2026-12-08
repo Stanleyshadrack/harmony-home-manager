@@ -20,7 +20,7 @@ import {
   getMaxAttempts,
 } from '@/services/loginSecurityService';
 import { loginService } from '@/api/service/login.service';
-import { passkeysEnabled, signInPasswordless } from '@/lib/passkeys';
+import { passkeysEnabled, signInPasswordless, signInWithPasskey } from '@/lib/passkeys';
 import { GoogleSignIn } from '@/components/auth/GoogleSignIn';
 import { tokenService } from '@/services/tokenService';
 import { consumeUnlockDestination } from '@/services/sessionLock';
@@ -187,11 +187,12 @@ navigate(restoredPath, { replace: true });
 };
 
 
-  const passwordlessLogin=async()=>{
-    if(isSubmitting||isLoading)return;
+  const passwordlessLogin=async(withPassword=false)=>{
+    if(isSubmitting||isLoading||lockoutInfo.locked)return;
+    if(withPassword&&(!loginSchema.safeParse({email:watch('email'),password:watch('password')}).success))return;
     setIsSubmitting(true);
     try{
-      const tokens=await signInPasswordless();
+      const tokens=withPassword?await signInWithPasskey(watch('email'),watch('password')):await signInPasswordless();
       const jwt=jwtDecode<JwtPayload>(tokens.accessToken);
       const homes:Record<string,string>={super_admin:'/admin-portal',landlord:'/dashboard',employee:'/employee-portal',tenant:'/tenant-portal'};
       const home=homes[String(jwt.role).toLowerCase()];
@@ -307,7 +308,7 @@ navigate(restoredPath, { replace: true });
 
       </div>
 
-      {passkeysEnabled&&<Button variant="outline" className="w-full" type="button" disabled={isSubmitting||isLoading} onClick={passwordlessLogin}><Fingerprint className="h-5 w-5"/> Sign in with a passkey</Button>}
+      {passkeysEnabled&&<Button variant="outline" className="w-full" type="button" disabled={isSubmitting||isLoading} onClick={()=>void passwordlessLogin(!!emailValue&&!!watch('password'))}><Fingerprint className="h-5 w-5"/> {emailValue&&watch('password')?'Sign in with password + passkey':'Sign in with a passkey'}</Button>}
       <GoogleSignIn onRequireOTP={email => onRequireOTP?.(email, null, watch('rememberMe') === true)} />
 
       <p className="text-center text-sm text-muted-foreground">
