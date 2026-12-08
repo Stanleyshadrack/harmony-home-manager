@@ -370,50 +370,28 @@ const [approvalLoading, setApprovalLoading] = useState(false);
 
         {/* Main Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-          <div className="w-full overflow-x-auto pb-1" role="region" aria-label="Admin portal sections" tabIndex={0}>
-           <TabsList className="flex h-auto min-h-11 w-max min-w-full items-center justify-start gap-1 p-1 lg:grid lg:w-full lg:min-w-[1050px] lg:grid-cols-10">
-            <TabsTrigger value="dashboard" className="flex min-h-11 shrink-0 items-center gap-2 px-3">
-              <LayoutDashboard className="h-4 w-4" />
-              <span className="inline">Overview</span>
-            </TabsTrigger>
-            <TabsTrigger value="approvals" className="relative flex min-h-11 shrink-0 items-center gap-2 px-3">
-              <UserCheck className="h-4 w-4" />
-              <span className="inline">Approvals</span>
-              {pendingCount > 0 && (
-                <span className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-destructive text-destructive-foreground text-xs flex items-center justify-center">
-                  {pendingCount}
-                </span>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="companies" className="flex min-h-11 shrink-0 items-center gap-2 px-3">
-              <Building2 className="h-4 w-4" />
-              <span className="inline">Companies</span>
-            </TabsTrigger>
-            <TabsTrigger value="landlords" className="flex min-h-11 shrink-0 items-center gap-2 px-3">
-              <Users className="h-4 w-4" />
-              <span className="inline">Landlords</span>
-            </TabsTrigger>
-            <TabsTrigger value="users" className="flex min-h-11 shrink-0 items-center gap-2 px-3">
-              <Key className="h-4 w-4" />
-              <span className="inline">Users</span>
-            </TabsTrigger>
-            <TabsTrigger value="announcements" className="flex min-h-11 shrink-0 items-center gap-2 px-3">
-              <Mail className="h-4 w-4" />
-              <span className="inline">Emails</span>
-            </TabsTrigger>
-            <TabsTrigger value="system" className="flex min-h-11 shrink-0 items-center gap-2 px-3">
-              <Lock className="h-4 w-4" />
-              <span className="inline">System</span>
-            </TabsTrigger>
-            <TabsTrigger value="audit" className="flex min-h-11 shrink-0 items-center gap-2 px-3">
-              <Shield className="h-4 w-4" />
-              <span className="inline">Audit</span>
-            </TabsTrigger>
-            <TabsTrigger value="settings" className="flex min-h-11 shrink-0 items-center gap-2 px-3">
-              <Settings className="h-4 w-4" />
-              <span className="inline">Settings</span>
-            </TabsTrigger>
-          </TabsList>
+          <div className="min-w-0 w-full overflow-x-auto pb-1" role="region" aria-label="Admin portal sections" tabIndex={0}>
+            <TabsList aria-label="Admin portal navigation" className="flex h-auto min-h-11 w-max min-w-full items-center justify-start gap-1 rounded-lg p-1">
+              {([
+                {value:'dashboard', label:'Overview', icon:LayoutDashboard},
+                {value:'approvals', label:'Approvals', icon:UserCheck},
+                {value:'companies', label:'Companies', icon:Building2},
+                {value:'landlords', label:'Landlords', icon:User},
+                {value:'users', label:'Users', icon:Users},
+                {value:'announcements', label:'Emails', icon:Mail},
+                {value:'system', label:'System', icon:Activity},
+                {value:'audit', label:'Audit', icon:Shield},
+                {value:'settings', label:'Settings', icon:Settings},
+              ] as const).map(({value,label,icon:Icon})=>(
+                <TabsTrigger key={value} value={value} className="flex min-h-10 min-w-max flex-[1_0_auto] items-center justify-center gap-2 rounded-md px-2.5 py-2 text-sm">
+                  <Icon aria-hidden="true" strokeWidth={1.8} className="h-[18px] w-[18px] shrink-0" />
+                  <span className="whitespace-nowrap">{label}</span>
+                  {value==='approvals' && pendingCount>0 && (
+                    <span aria-label={pendingCount+' pending approvals'} className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-destructive px-1 text-[11px] font-medium tabular-nums text-destructive-foreground">{pendingCount}</span>
+                  )}
+                </TabsTrigger>
+              ))}
+            </TabsList>
           </div>
 
           {/* Dashboard Tab */}
