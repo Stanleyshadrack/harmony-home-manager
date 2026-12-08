@@ -14,7 +14,7 @@ import { apiRequest } from '@/api/https';
 
 const resetPasswordSchema = z.object({
   code: z.string().length(6, 'Verification code must be 6 digits'),
-  password: z.string().min(12, 'Password must be at least 12 characters'),
+  password: z.string().min(12, 'Password must be at least 12 characters').refine(p => p.trim().length > 0 && new TextEncoder().encode(p).length <= 72, 'Password must not be blank or exceed 72 UTF-8 bytes'),
   confirmPassword: z.string(),
 }).refine((data) => data.password === data.confirmPassword, {
   message: "Passwords don't match",
