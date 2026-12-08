@@ -27,6 +27,7 @@ function response(credential:PublicKeyCredential,registration:boolean):string{
  return JSON.stringify({id:credential.id,rawId:encode(credential.rawId),type:credential.type,response:body,clientExtensionResults:credential.getClientExtensionResults(),authenticatorAttachment:credential.authenticatorAttachment});
 }
 const path='/api/auth/managed/passkeys';
+export function sendPasskeyManagementCode(password:string){return apiRequest<{password:string},boolean>({path:path+'/management-code',method:'POST',body:{password},retry:false});}
 export async function registerPasskey(password:string,totp:string){
  available();
  const options=await apiRequest<{password:string;totp:string},Options>({path:path+'/register/begin',method:'POST',body:{password,totp},retry:false});
