@@ -322,10 +322,10 @@ export default function Settings() {
         {user?.role === "landlord" && <TabsContent value="colors" className="max-w-4xl"><LandlordColorPreferences /></TabsContent>}
         <TabsContent value="security" className="max-w-5xl space-y-6">
           <div className="space-y-1"><h2 className="text-xl font-semibold tracking-tight">Security &amp; devices</h2><p className="text-sm text-muted-foreground">Manage secure sign-in, trusted browsers and automatic screen locking.</p></div>
-          <div className={"grid items-start gap-5 "+(passkeysEnabled&&user?.managedAuth?"lg:grid-cols-2":"")}><PasskeyPanel /><IdleLockPreferences /></div>
+          <div className={"grid items-start gap-5 "+(passkeysEnabled&&!user?.settlementOnly?"lg:grid-cols-2":"")}><PasskeyPanel /><IdleLockPreferences /></div>
           <TrustedDevicesPanel />
         <Card><CardHeader><CardTitle>Account security</CardTitle>
-          <CardDescription>New or untrusted browsers require additional verification. Trusted browsers can skip repeated codes, and managed accounts can use discoverable passkeys.</CardDescription>
+          <CardDescription>New or untrusted browsers require additional verification. Trusted browsers can skip repeated codes where permitted. Personal-email accounts can use a password and registered passkey; managed accounts can use discoverable passkeys.</CardDescription>
           </CardHeader><CardContent className="text-sm text-muted-foreground">Use Sign Out to revoke your account's active sessions. Removing device trust does not terminate a session already issued. Contact your administrator for account access and verification changes.</CardContent></Card>
 
         </TabsContent>
