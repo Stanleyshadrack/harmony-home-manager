@@ -12,6 +12,7 @@ jobs:
       NEXT_PUBLIC_FINANCE_EXPENSES_ENABLED: 'true'
       NEXT_PUBLIC_FINANCE_PAYMENT_PLANS_ENABLED: 'true'
       NEXT_PUBLIC_API_URL: ''
+      VERCEL: '1'
       FINANCE_QA_URL: http://127.0.0.1:3100
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -27,13 +28,16 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Run local mock-only browser validation
         run: |
-          npm run start -- --port 3100 > /tmp/finance-next.log 2>&1 &
+          ./node_modules/.bin/next start --hostname 127.0.0.1 --port 3100 > /tmp/finance-next.log 2>&1 &
           pid=$!
-          trap 'kill "$pid" || true' EXIT
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/finance-next.log' EXIT
+          ready=0
           for i in $(seq 1 60); do
-            if curl --fail --silent http://127.0.0.1:3100/ >/dev/null; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then exit 1; fi
+            if curl --fail --silent http://127.0.0.1:3100/ >/dev/null; then ready=1; break; fi
             sleep 1
           done
+          test "$ready" = 1
           node scripts/test-responsive-finance.mjs
       - uses: actions/upload-artifact@v4
         if: always()
