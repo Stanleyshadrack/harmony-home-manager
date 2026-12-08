@@ -794,11 +794,11 @@ const [approvalLoading, setApprovalLoading] = useState(false);
                   {auditLogs.slice(0, 20).map((log) => (
                     <div
                       key={log.id}
-                      className="flex items-center justify-between p-3 bg-muted/50 rounded-lg"
+                      className="flex min-w-0 flex-wrap items-start justify-between gap-3 rounded-lg bg-muted/50 p-3"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
                         <div
-                          className={`w-2 h-2 rounded-full ${
+                          className={`mt-2 h-2 w-2 shrink-0 rounded-full ${
                             log.severity?.toLowerCase() === 'critical'
                               ? 'bg-destructive'
                               : log.severity?.toLowerCase() === 'warning'
@@ -806,15 +806,15 @@ const [approvalLoading, setApprovalLoading] = useState(false);
                               : 'bg-info'
                           }`}
                         />
-                        <div>
+                        <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                           <p className="font-medium break-words">{actionLabel(log.action)}</p>
                           <p className="text-sm text-muted-foreground">
                             {auditIdentity(log)} · {log.userRole||actorLabel(log)}
-                          </p><p className="text-xs text-muted-foreground break-all">Username: {log.username||'—'} · Email: {log.userEmail||'—'}</p><p className="text-xs text-muted-foreground break-words">{log.entityType}{log.entityId==null?'':' #'+log.entityId} · {log.details||'—'}
+                          </p><p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">Username: {log.username||'—'} · Email: {log.userEmail||'—'}</p><p className="text-xs text-muted-foreground break-words">{log.entityType}{log.entityId==null?'':' #'+log.entityId} · {log.details||'—'}
                           </p>
                         </div>
                       </div>
-                      <div className="text-right">
+                      <div className="shrink-0 text-right">
                         <Badge variant="outline">{log.severity}</Badge>
                         <p className="text-xs text-muted-foreground mt-1">
                           {formatDate(log.createdAt)}

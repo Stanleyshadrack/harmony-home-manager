@@ -15,6 +15,7 @@ import { apiRequest } from '@/api/https';
 import { useAuth } from '@/contexts/AuthContext';
 
 import { type AuditRecord as LogEntry, actorLabel, actionLabel } from '@/lib/auditRecords';
+import './audit-register.css';
 
 export default function AuditLogs() {
   const { user } = useAuth();
@@ -66,7 +67,7 @@ export default function AuditLogs() {
   };
   return <DashboardLayout title="Audit Logs"
     breadcrumbs={[{label:'Dashboard',href:'/dashboard'}, {label:'Audit Logs'}]}>
-    <div className="space-y-5">
+    <div className="audit-register min-w-0 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold">Recorded system activity</h2>
@@ -87,14 +88,15 @@ export default function AuditLogs() {
         <Shield className="h-5 w-5 text-primary"/>
         <span className="text-sm">{loading ? 'Loading audit records…' : `${logs.length} records loaded from the backend`}</span>
       </CardContent></Card>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Input value={search} onChange={e=>setSearch(e.target.value)}
-          className="max-w-sm" placeholder="Search username, email, action or details…" />
+          className="min-w-0 w-full sm:max-w-sm" aria-label="Search audit records" placeholder="Search username, email, action or details…" />
         <ViewModeToggle value={mode} onChange={setMode}/>
       </div>
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
       {!loading && !error && filtered.length===0 && <p className="text-sm text-muted-foreground">No matching audit events.</p>}
-      <Card><CardContent className="p-3">
+      <Card className="min-w-0"><CardContent className="min-w-0 p-3">
+        {mode==='list'&&<p className="mb-2 px-1 text-xs text-muted-foreground">Scroll horizontally to view all audit fields, or switch to Grid view.</p>}
         <ResponsiveTableView mode={mode}>
           <Table>
             <TableHeader><TableRow>
@@ -104,17 +106,17 @@ export default function AuditLogs() {
             </TableRow></TableHeader>
             <TableBody>
               {filtered.map(log=><TableRow key={log.id}>
-                <TableCell>{format(new Date(log.createdAt),'MMM d, yyyy HH:mm')}</TableCell>
-                <TableCell className="min-w-0 break-words"><div className="font-medium">{log.displayName||actorLabel(log)}</div>{log.userId!=null&&<div className="text-xs text-muted-foreground">User #{log.userId}{log.userRole?' · '+log.userRole:''}</div>}{log.displayName&&<div className="text-xs text-muted-foreground">{actorLabel(log)}</div>}</TableCell>
-                <TableCell className="break-all">{log.username||'—'}</TableCell>
-                <TableCell className="break-all">{log.userEmail||'—'}{(!log.actorKind||log.actorKind==='LEGACY_UNVERIFIED')&&log.userEmail&&<p className="text-xs text-muted-foreground">Current account email</p>}</TableCell>
-                <TableCell>{actionLabel(log.action)}</TableCell>
-                <TableCell><Badge variant={log.severity?.toUpperCase() === 'CRITICAL' ? 'destructive':'secondary'}>
+                <TableCell><div className="audit-value audit-date"><span className="block whitespace-nowrap">{format(new Date(log.createdAt),'MMM d, yyyy')}</span><span className="block text-xs text-muted-foreground whitespace-nowrap">{format(new Date(log.createdAt),'HH:mm')}</span></div></TableCell>
+                <TableCell><div className="audit-value space-y-1"><div className="font-medium">{log.displayName||actorLabel(log)}</div>{log.userId!=null&&<span className="audit-meta block text-xs text-muted-foreground">User #{log.userId}</span>}{log.userRole&&<span className="audit-meta block text-xs text-muted-foreground">{log.userRole.replace(/_/g,' ')}</span>}{log.displayName&&<span className="audit-meta block text-xs text-muted-foreground">{actorLabel(log)}</span>}</div></TableCell>
+                <TableCell><div className="audit-value">{log.username||'—'}</div></TableCell>
+                <TableCell><div className="audit-value">{log.userEmail||'—'}{(!log.actorKind||log.actorKind==='LEGACY_UNVERIFIED')&&log.userEmail&&<p className="mt-1 text-xs text-muted-foreground">Current account email</p>}</div></TableCell>
+                <TableCell><div className="audit-value font-medium">{actionLabel(log.action)}</div></TableCell>
+                <TableCell><div className="audit-value"><Badge variant={log.severity?.toUpperCase() === 'CRITICAL' ? 'destructive':'secondary'}>
                   {log.severity || 'INFO'}
-                </Badge></TableCell>
-                <TableCell>{log.entityType}{log.entityId==null?'':` #${log.entityId}`}</TableCell>
-                <TableCell className="break-words">{log.details || '—'}</TableCell><TableCell className="break-all">{log.ipAddress||'—'}</TableCell>
-                <TableCell className="text-right">
+                </Badge></div></TableCell>
+                <TableCell><div className="audit-value">{log.entityType}{log.entityId==null?'':` #${log.entityId}`}</div></TableCell>
+                <TableCell><div className="audit-value">{log.details || '—'}</div></TableCell><TableCell><div className="audit-value tabular-nums">{log.ipAddress||'—'}</div></TableCell>
+                <TableCell className="text-right"><div className="audit-value">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button variant="ghost" size="icon" aria-label={`Actions for audit event ${log.id}`}>
@@ -126,7 +128,7 @@ export default function AuditLogs() {
                         [log.createdAt,actorLabel(log),log.userId??'',log.username??'',log.userEmail??'',log.displayName??'',log.userRole??'',log.action,log.severity??'',log.entityType,log.entityId??'',log.details||'',log.ipAddress??''].join(' | ')
                       )}>Copy audit entry</DropdownMenuItem>
                     </DropdownMenuContent>
-                  </DropdownMenu>
+                  </DropdownMenu></div>
                 </TableCell>
               </TableRow>)}
             </TableBody>
