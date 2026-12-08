@@ -18,8 +18,8 @@ function browser(){
 test('five-minute default and role-specific caps preserve eligible preferences',()=>{
  browser();assert.equal(lock.getIdleLockMinutes(1,'tenant'),5);
  lock.setIdleLockMinutes(1,60,'tenant');assert.equal(lock.getIdleLockMinutes(1,'tenant'),60);
- assert.equal(lock.getIdleLockMinutes(1,'super_admin'),5);assert.equal(lock.getIdleLockMinutes(1,'landlord'),15);
- assert.equal(lock.getIdleLockMinutes(1,'tenant',10),10);assert.throws(()=>lock.setIdleLockMinutes(1,30,'super_admin'));
+ assert.equal(lock.getIdleLockMinutes(1,'super_admin'),15);assert.equal(lock.getIdleLockMinutes(1,'landlord'),30);
+ assert.equal(lock.getIdleLockMinutes(1,'tenant',10),10);assert.throws(()=>lock.setIdleLockMinutes(1,30,'super_admin'));assert.equal(lock.getIdleLockMax('super_admin',5),5);lock.setIdleLockMinutes(2,10,'super_admin');assert.equal(lock.getIdleLockMinutes(2,'super_admin'),10);
 });
 test('revocation starts before erasing tokens, metadata is minimal and only same user resumes',async()=>{
  const w=browser();const tokens={accessToken:jwt(1),refreshToken:'refresh-a'};tokenService.setTokens(tokens,true);
