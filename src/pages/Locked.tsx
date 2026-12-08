@@ -91,7 +91,7 @@ export default function Locked(){
      <Button className="w-full" type="submit" disabled={busy||pending}>{busy?<Loader2 className="animate-spin"/>:<UnlockKeyhole/>}{busy?'Verifying…':'Unlock session'}</Button>
      {managed&&passkeysEnabled&&needsFactor&&<Button variant="ghost" className="w-full whitespace-normal" type="button" disabled={busy||pending||!password} onClick={()=>void passkey(true)}>Use password + registered security key</Button>}
      </form>:<Button className="w-full" disabled={pending||busy} onClick={()=>navigate(managed?'/managed-sign-in':'/auth',{replace:true})}>Sign in to unlock</Button>}
-     {!emailOtp&&managed&&passkeysEnabled&&<Button variant="outline" className="w-full" disabled={pending||busy} onClick={()=>void passkey()}><Fingerprint/>Unlock with passkey</Button>}
+     {!emailOtp&&passkeysEnabled&&usable&&<Button variant="outline" className="w-full" disabled={pending||busy||(!managed&&!password)} onClick={()=>void passkey(!managed)}><Fingerprint/>{managed?'Unlock with passkey':'Unlock with password + passkey'}</Button>}
      {error&&<p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
      <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 border-t pt-2"><Button variant="link" className="h-auto min-h-11 px-0" disabled={pending||busy||emailOtp} onClick={()=>switchAccount()}><ArrowRightLeft/>Switch account</Button><Button variant="link" className="h-auto min-h-11 px-0" disabled={pending||busy||emailOtp} onClick={()=>switchAccount(true)}>Account recovery</Button></div>
     </section>
