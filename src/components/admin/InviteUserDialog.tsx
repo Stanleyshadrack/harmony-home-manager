@@ -7,7 +7,9 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, A
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Building2, CheckCircle2, Loader2, Mail, ShieldCheck, UserPlus } from "lucide-react";
+import { Building2, Check, CheckCircle2, ChevronDown, Loader2, Mail, ShieldCheck, UserPlus } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { toast } from "sonner";
 import type { UserRole } from "@/contexts/AuthContext";
 import { inviteUserService, invitationApi, type InviteOptions, type InviteSummary, type InvitationHistory, type InviteUserPayload, managedInvitationApi, type PrivateInvitation } from "@/api/service/invite.user.service.api";
@@ -28,6 +30,7 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
   const [managedAvailable,setManagedAvailable] = useState(false);
   const [scopes,setScopes] = useState<IdentityScope[]>([]);
   const [landlordId,setLandlordId] = useState<number|null>(null);
+  const [landlordDropdownOpen,setLandlordDropdownOpen] = useState(false);
   const [privateInvite,setPrivateInvite] = useState<PrivateInvitation|null>(null);
   const [view,setView] = useState<"create"|"manage"|"success">("create");
   const [step,setStep] = useState<1|2>(1);
@@ -88,6 +91,7 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
       setMethod("EMAIL");
       setPrivateInvite(null);
       setLandlordId(null);
+      setLandlordDropdownOpen(false);
       setManagedAvailable(false);
       setScopes([]);
       setCompanyId(null);
@@ -121,12 +125,14 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
 
   function showView(next:"create"|"manage") {
     setPrivateInvite(null);
+    setLandlordDropdownOpen(false);
     setView(next);
     if(next==="create")setStep(1);
   }
 
   function selectRole(next: Role) {
     setRole(next);
+    setLandlordDropdownOpen(false);
     if(next==="LANDLORD")setMethod("EMAIL");
     setPropertyIds([]);
     setUnitId(null);
@@ -237,9 +243,9 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
   return (
     <>
     <Dialog open={open} onOpenChange={value=>{if(!working)onOpenChange(value);}}>
-      <DialogContent className="w-[calc(100%-1.5rem)] sm:max-w-xl max-h-[92dvh] overflow-y-auto gap-0 rounded-2xl p-0">
-        <div className="sticky top-0 z-20 space-y-4 border-b bg-background px-5 pb-4 pt-6 sm:px-8">
-          <DialogHeader className="pr-8 text-left">
+      <DialogContent className="flex w-[calc(100%-1rem)] max-w-xl max-h-[calc(100dvh-1rem)] min-h-0 flex-col overflow-hidden gap-0 rounded-2xl p-0 sm:max-h-[calc(100dvh-2rem)]">
+        <div className="shrink-0 space-y-3 border-b bg-background px-4 py-3 sm:px-6 sm:py-4">
+          <DialogHeader className="space-y-1 pr-10 text-left">
             <DialogTitle className="flex items-center gap-2 text-xl"><UserPlus className="h-5 w-5 shrink-0 text-primary" aria-hidden="true"/>Invitations</DialogTitle>
             <DialogDescription>Invite users and manage their onboarding.</DialogDescription>
           </DialogHeader>
@@ -248,9 +254,9 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
             <Button type="button" variant={view==="manage"?"secondary":"ghost"} className="min-w-0 rounded-lg whitespace-normal" aria-pressed={view==="manage"} disabled={working} onClick={()=>showView("manage")}>Manage invitations</Button>
           </div>}
         </div>
-        {loading && <p role="status" className="px-5 pt-3 text-sm text-muted-foreground sm:px-8">Loading invitation details…</p>}
+        {loading && <p role="status" className="shrink-0 px-4 pt-2 text-xs text-muted-foreground sm:px-6">Loading invitation details…</p>}
         {view==="success" && privateInvite && (
-          <div className="space-y-6 p-5 sm:p-8">
+          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain space-y-5 p-4 sm:p-6">
             <div className="space-y-2 text-center" role="status"><CheckCircle2 className="mx-auto h-12 w-12 text-primary" aria-hidden="true"/><h3 className="text-xl font-semibold">Private invitation ready</h3><p className="text-sm text-muted-foreground">Share the secure link with the intended recipient.</p></div>
             <div className="space-y-2 rounded-xl border bg-muted/30 p-4"><p className="text-xs font-medium text-muted-foreground">System identity</p><p className="text-sm font-semibold break-all">{privateInvite.email}</p></div>
             <p className="text-xs text-muted-foreground">Verify the recipient in person or through a trusted private channel before sharing. This link is a credential. It expires {new Date(privateInvite.expiresAt).toLocaleString()}.</p>
@@ -263,8 +269,8 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
             <Button type="button" variant="ghost" className="w-full" onClick={()=>showView("create")}>Create another invitation</Button>
           </div>
         )}
-        {view==="create"&&<form onSubmit={event=>{if(step===1){event.preventDefault();if(canContinue)setStep(2);}else void submit(event);}}>
-          <div className="space-y-5 p-5 sm:p-6">
+        {view==="create"&&<form className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" onSubmit={event=>{if(step===1){event.preventDefault();if(canContinue){setLandlordDropdownOpen(false);setStep(2);}}else void submit(event);}}>
+          <div key={step} data-testid="invitation-step-body" className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain space-y-4 p-4 sm:p-6">
           <div className="space-y-2"><p className="text-xs font-medium uppercase tracking-wide text-primary">Step {step} of 2</p><h3 className="text-lg font-semibold">{step===1?"Account details":"Property assignment"}</h3><div className="grid grid-cols-2 gap-2" aria-hidden="true"><span className="h-1 rounded-full bg-primary"/><span className={`h-1 rounded-full ${step===2?"bg-primary":"bg-muted"}`}/></div></div>
           {step===1?<>
           <div className="space-y-2">
@@ -278,12 +284,12 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
             <div className="space-y-2">
               <Label>Invitation method</Label>
               <div className="grid gap-2 sm:grid-cols-2">
-                <label className={`relative flex min-w-0 items-start gap-3 rounded-xl border p-4 text-sm cursor-pointer transition-colors ${!managed?"border-primary bg-primary/5 ring-1 ring-primary/30":"bg-card hover:border-primary/50"}`}>
-                  <input className="mt-1 accent-primary" type="radio" name="invitation-method" checked={!managed} disabled={working} onChange={()=>{setMethod("EMAIL");setPropertyIds([]);setUnitId(null);}} />
+                <label className={`relative flex min-w-0 items-start gap-2 rounded-xl border p-3 text-sm cursor-pointer transition-colors ${!managed?"border-primary bg-primary/5 ring-1 ring-primary/30":"bg-card hover:border-primary/50"}`}>
+                  <input className="mt-1 accent-primary" type="radio" name="invitation-method" checked={!managed} disabled={working} onChange={()=>{setMethod("EMAIL");setLandlordDropdownOpen(false);setPropertyIds([]);setUnitId(null);}} />
                   <span className="min-w-0"><Mail className="mb-2 h-5 w-5 text-primary" aria-hidden="true"/><strong>Personal email</strong><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">Email invitation and OTP.</span></span>
                 </label>
-                <label className={`relative flex min-w-0 items-start gap-3 rounded-xl border p-4 text-sm cursor-pointer transition-colors ${managed?"border-primary bg-primary/5 ring-1 ring-primary/30":"bg-card hover:border-primary/50"}`}>
-                  <input className="mt-1 accent-primary" type="radio" name="invitation-method" checked={managed} disabled={working} onChange={()=>{setMethod("MANAGED");setEmail("");setLandlordId(scopes.length===1?scopes[0].landlordId:null);setPropertyIds([]);setUnitId(null);}} />
+                <label className={`relative flex min-w-0 items-start gap-2 rounded-xl border p-3 text-sm cursor-pointer transition-colors ${managed?"border-primary bg-primary/5 ring-1 ring-primary/30":"bg-card hover:border-primary/50"}`}>
+                  <input className="mt-1 accent-primary" type="radio" name="invitation-method" checked={managed} disabled={working} onChange={()=>{setMethod("MANAGED");setLandlordDropdownOpen(false);setEmail("");setLandlordId(scopes.length===1?scopes[0].landlordId:null);setPropertyIds([]);setUnitId(null);}} />
                   <span className="min-w-0"><ShieldCheck className="mb-2 h-5 w-5 text-primary" aria-hidden="true"/><strong>System-managed identity</strong><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">Private link. No personal email needed.</span></span>
                 </label>
               </div>
@@ -296,17 +302,28 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
           </div>}
           {managed && <div className="space-y-2">
             <Label htmlFor="invite-landlord">Landlord</Label>
-            <Select value={landlordId===null?"":String(landlordId)} disabled={working||loading||!scopes.length}
-              onValueChange={value=>{setLandlordId(Number(value));setPropertyIds([]);setUnitId(null);}}>
-              <SelectTrigger id="invite-landlord" className="h-11 min-w-0"><SelectValue placeholder={loading?"Loading landlords…":"Select landlord"} /></SelectTrigger>
-              <SelectContent className="max-w-[var(--radix-select-trigger-width)]">
-                {scopes.map(scope=><SelectItem key={scope.landlordId} value={String(scope.landlordId)}
-                  textValue={scope.landlordName||scope.label}
-                  className="whitespace-normal py-3 focus:bg-primary/10 focus:text-foreground">
-                  {scope.landlordName&&scope.companyName?scope.landlordName+" — "+scope.companyName:scope.label}
-                </SelectItem>)}
-              </SelectContent>
-            </Select>
+            <Popover modal open={landlordDropdownOpen} onOpenChange={setLandlordDropdownOpen}>
+              <PopoverTrigger asChild>
+                <Button id="invite-landlord" type="button" variant="outline" role="combobox" aria-expanded={landlordDropdownOpen} aria-label="Landlord" className="h-11 w-full min-w-0 justify-between gap-2 bg-background px-3 font-normal" disabled={working||loading||!scopes.length}>
+                  <span className="min-w-0 flex-1 truncate text-left">{selectedScope?(selectedScope.landlordName||selectedScope.label)+(selectedScope.landlordName&&selectedScope.companyName?" — "+selectedScope.companyName:""):"Select landlord"}</span>
+                  <ChevronDown className="h-4 w-4 shrink-0 opacity-60" aria-hidden="true"/>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" sideOffset={6} collisionPadding={12} className="z-[60] w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-1.5rem)] max-h-[var(--radix-popover-content-available-height)] overflow-hidden p-0 rounded-xl" onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();event.stopPropagation();}}}>
+                <Command loop className="min-h-0 max-h-[min(18rem,var(--radix-popover-content-available-height))]">
+                  <CommandInput placeholder="Search landlord or company…" aria-label="Search landlords"/>
+                  <CommandList className="min-h-0 flex-1 max-h-52 overflow-y-auto overscroll-contain">
+                    <CommandEmpty>No matching landlords.</CommandEmpty>
+                    <CommandGroup>
+                      {scopes.map(scope=><CommandItem key={scope.landlordId} value={String(scope.landlordId)} keywords={[scope.landlordName||"",scope.companyName||"",scope.label]} className="min-w-0 gap-3 rounded-lg px-3 py-2.5 data-[selected=true]:bg-primary/10 data-[selected=true]:text-foreground" onSelect={()=>{setLandlordId(scope.landlordId);setPropertyIds([]);setUnitId(null);setLandlordDropdownOpen(false);}}>
+                        <div className="min-w-0 flex-1"><p className="break-words font-medium">{scope.landlordName||scope.label}</p>{scope.companyName&&<p className="break-words text-xs text-muted-foreground">{scope.companyName}</p>}</div>
+                        {landlordId===scope.landlordId&&<Check className="h-4 w-4 shrink-0 text-primary" aria-label="Selected"/>}
+                      </CommandItem>)}
+                    </CommandGroup>
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
             {selectedScope&&<p className="text-xs text-muted-foreground">{selectedScope.propertyIds?.length??0} assigned properties</p>}
             {!scopes.length&&!loading&&<p className="text-xs text-muted-foreground">No authorized landlords available.</p>}
           </div>}
@@ -373,8 +390,8 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
           )}
           </>}
           </div>
-          <DialogFooter className="sticky bottom-0 z-10 gap-2 border-t bg-background px-5 py-4 sm:px-8">
-            <Button type="button" variant="outline" disabled={working} onClick={() => step===2?setStep(1):onOpenChange(false)}>{step===2?"Back":"Cancel"}</Button>
+          <DialogFooter className="shrink-0 flex-row justify-end gap-2 border-t bg-background px-4 py-3 sm:px-6 sm:space-x-0">
+            <Button type="button" variant="outline" disabled={working} onClick={() => {setLandlordDropdownOpen(false);if(step===2)setStep(1);else onOpenChange(false);}}>{step===2?"Back":"Cancel"}</Button>
             {step===1?<Button type="submit" disabled={!canContinue}>Continue</Button>:<Button type="submit" disabled={working || loading || managedScopeInvalid || (managed && (!managedAvailable || !landlordId)) || (role === "LANDLORD" ? effectiveCompanyId === null : !selectedProperties.length || (role === "TENANT" && !selectedUnitValid))}>
               {working ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <UserPlus className="h-4 w-4 mr-2" />}
               {managed?"Create private invitation":"Send invitation"}
@@ -382,7 +399,7 @@ export function InviteUserDialog({ open, onOpenChange, inviterRole, initialRole 
           </DialogFooter>
         </form>}
 
-        {view==="manage"&&<div className="space-y-5 p-5 sm:p-8">
+        {view==="manage"&&<div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain space-y-4 p-4 sm:p-6">
           <h3 className="text-lg font-semibold">Existing invitations</h3>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Invitation status filter">
             {([{value:"OPEN",label:"Open"},{value:"PENDING",label:"Pending"},{value:"EXPIRED",label:"Expired"},{value:"COMPLETED",label:"Completed"},{value:"HISTORY",label:"History"}] as const).map(filter=>
