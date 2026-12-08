@@ -12,7 +12,7 @@ export type IdleLockMinutes=typeof IDLE_LOCK_OPTIONS[number];
 export const SESSION_LOCK_PREFERENCE_EVENT='apartment:idle-lock-preference-changed';
 const PREFIX='apartment:idle-lock-minutes:';
 export function getIdleLockMax(role?:string,serverMax?:number){
- const roleMax=role==='super_admin'?5:role==='landlord'?15:60;
+ const roleMax=role==='super_admin'?15:role==='landlord'?30:60;
  return Math.max(1,Math.min(roleMax,Number.isFinite(serverMax)?Number(serverMax):60));
 }
 export function getIdleLockMinutes(userId:string|number,role?:string,serverMax?:number):IdleLockMinutes{
