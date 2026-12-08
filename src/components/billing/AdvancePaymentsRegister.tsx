@@ -38,9 +38,9 @@ export function AdvancePaymentsRegister() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('ALL');
   const [filtersOpen,setFiltersOpen] = useState(false);
-  const activeFilters=Number(status!=='ALL')+Number(!!from)+Number(!!to);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const activeFilters=Number(status!=='ALL')+Number(!!from)+Number(!!to);
   const [page, setPage] = useState(0);
   const [data, setData] = useState<Page|null>(null);
   const [summary, setSummary] = useState<Summary|null>(null);
