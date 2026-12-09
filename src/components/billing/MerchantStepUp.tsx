@@ -26,7 +26,18 @@ export function MerchantStepUp({merchantId,purpose,disabled,onAuthorize,onBusy,l
    }else proof={challengeId:opt.challengeId,password,totp};
    if(!active.current)return;
    await onAuthorize(proof);
-  }catch{if(active.current)setError('Authorization was not completed. Check your enrolled factor and current session, then retry after ten seconds. If your session changed, reopen this form.');}
+  }catch(e){if(active.current){
+    const message=e instanceof Error?e.message:'';
+    const guidance:Record<string,string>={
+      STEP_UP_ACCOUNT_NOT_READY:'Your Harmony account is not ready for sensitive changes. Check email verification, onboarding and password setup; sign in again. Contact your administrator if the issue persists.',
+      STEP_UP_PASSKEY_NOT_ENROLLED:'No registered Harmony passkey was found. Enroll a passkey in account Settings or use your enrolled authenticator.',
+      STEP_UP_PASSKEY_UNAVAILABLE:'The passkey service is currently unavailable. Use your enrolled authenticator or retry later.',
+      STEP_UP_SESSION_CHANGED:'Your security session changed. Sign in again and reopen this form.',
+      STEP_UP_AUTHENTICATOR_NOT_ENROLLED:'No enrolled Harmony authenticator was found. Set up an authenticator in account Settings or use a registered passkey.'
+    };
+    const code=Object.keys(guidance).find(k=>message.includes(k));
+    setError(code?guidance[code]:message.includes('[HTTP 409]')?'Authorization request could not proceed. Refresh merchant status and retry after ten seconds.': 'Authorization was not completed. Verify your enrolled factor and current session, then retry after ten seconds. If the issue persists, contact your administrator.');
+   }}
   finally{lock.current=false;if(active.current){setPassword('');setTotp('');setBusy(false);onBusy?.(false);}}
  }
  if(!merchantStepUpEnabled)return <p role="status" className="text-sm text-muted-foreground">Sensitive changes are disabled in this environment.</p>;
