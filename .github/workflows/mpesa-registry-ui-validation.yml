@@ -10,6 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       NEXT_PUBLIC_COLLECTIONS_REGISTRY_ENABLED: 'true'
+      NEXT_PUBLIC_COLLECTIONS_STEP_UP_ENABLED: 'true'
       NEXT_PUBLIC_API_URL: ''
       VERCEL: '1'
       COLLECTIONS_QA_URL: http://127.0.0.1:3100

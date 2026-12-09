@@ -92,8 +92,11 @@ try{
    if(p==='/api/collections/merchants/oversight')return route.fulfill({json:[]});
    if(p==='/api/collections/ownership/queue')return route.fulfill({json:reviewed?[]:[merchant]});
    if(p==='/api/collections/ownership/21')return route.fulfill({json:{ownershipStatus:reviewed?'VERIFIED':'UNDER_REVIEW',reviewRound:1,evidence:[{id:'a0000000-0000-4000-8000-000000000001',evidence_kind:'MERCHANT_CONFIRMATION',byte_size:100,created_at:'2026-12-09T00:00:00Z'}],reviews:[]}});
-   if(p==='/api/collections/ownership/21/decision'&&route.request().method()==='POST'){
-    const r=route.request().postDataJSON();assert.equal(r.decision,'VERIFIED');assert.equal(r.reviewRound,1);assert.equal(r.merchantDetailsMatched,true);assert.equal(r.authorityConfirmed,true);assert.equal(r.independentConfirmation,true);assert.ok(r.reference);reviewed=true;
+   if(p==='/api/collections/step-up/21/begin'&&route.request().method()==='POST'){
+    const r=route.request().postDataJSON();assert.equal(r.purpose,'OWNERSHIP_DECISION');assert.equal(r.method,'TOTP');return route.fulfill({json:{challengeId:'a0000000-0000-4000-8000-000000000009',method:'TOTP',optionsJson:null,expiresInSeconds:180}});
+   }
+   if(p==='/api/collections/step-up/21/ownership-decision'&&route.request().method()==='POST'){
+    const body=route.request().postDataJSON();assert.equal(body.proof.challengeId,'a0000000-0000-4000-8000-000000000009');assert.equal(body.proof.totp,'123456');const r=body.decision;assert.equal(r.decision,'VERIFIED');assert.equal(r.reviewRound,1);assert.equal(r.merchantDetailsMatched,true);assert.equal(r.authorityConfirmed,true);assert.equal(r.independentConfirmation,true);assert.ok(r.reference);reviewed=true;
     return route.fulfill({json:{ownershipStatus:'VERIFIED',merchantStatus:'PENDING_VERIFICATION',productionActivationEnabled:false}});
    }
    return route.fulfill({status:404,json:{message:'Mock endpoint not supplied'}});
@@ -104,13 +107,16 @@ try{
    const dialog=page.getByRole('dialog');
    await dialog.getByLabel('Decision',{exact:true}).selectOption('VERIFIED');
    await dialog.getByLabel('Review explanation').fill('Synthetic independent confirmation');
-   assert.equal(await dialog.getByRole('button',{name:'Record decision'}).isDisabled(),true);
+   assert.equal(await dialog.getByRole('button',{name:'Authorize and record decision'}).isDisabled(),true);
    await dialog.getByText('Business name and receiving number match independently confirmed records',{exact:true}).click();
    await dialog.getByText('Landlord is authorized to use this account',{exact:true}).click();
    await dialog.getByText('Independent confirmation obtained, not just uploaded evidence',{exact:true}).click();
    await dialog.getByLabel('Non-secret confirmation reference').fill('TEST-CASE-123');
+   await dialog.getByLabel('Verification method').selectOption('TOTP');
+   await dialog.getByLabel('Current Harmony password').fill('synthetic-password');
+   await dialog.getByLabel('Authenticator code').fill('123456');
    await page.screenshot({path:'collections-qa-screenshots/admin-review-'+width+'-'+theme+'.png'});
-   await dialog.getByRole('button',{name:'Record decision'}).click();await page.getByText('No pending ownership reviews on this page.',{exact:true}).waitFor();
+   await dialog.getByRole('button',{name:'Authorize and record decision'}).click();await page.getByText('No pending ownership reviews on this page.',{exact:true}).waitFor();
    assert.equal(reviewed,true);console.log('REVIEW PASS',width,theme);
   }catch(e){await page.screenshot({path:'collections-qa-screenshots/admin-failure-'+width+'-'+theme+'.png'});throw e;}
   finally{await context.close();}
