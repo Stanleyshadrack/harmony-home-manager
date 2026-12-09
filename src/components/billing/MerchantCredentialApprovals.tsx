@@ -13,7 +13,7 @@ import {ShieldCheck,RefreshCw} from 'lucide-react';
 import {toast} from 'sonner';
 
 type Approval={request_id:string;merchant_id:number;landlord_id:number;company_id:number;maker_user_id:number;checker_user_id:number|null;ownership_round:number;credential_version:number;created_at:string;decided_at:string|null;display_name:string;business_name:string;account_type:string;receiving_number:string;business_shortcode:string|null;store_number:string|null;head_office_number:string|null;decision:string|null;reason:string|null;approval_status:string};
-const human=(s:string)=>s==='SUPERSEDED'?'No longer current':s.replaceAll('_',' ');
+const human=(s:string)=>s==='SUPERSEDED'?'No longer current':s==='STAGED_PENDING_OWNERSHIP'?'Encrypted — awaiting ownership review':s.replaceAll('_',' ');
 const date=(s:string)=>new Date(s).toLocaleString('en-KE',{timeZone:'Africa/Nairobi'})+' EAT';
 function ApprovalDialog({item,canReview,onClose,onChanged}:{item:Approval;canReview:boolean;onClose:()=>void;onChanged:()=>void}){
  const [decision,setDecision]=useState(''),[reason,setReason]=useState(''),[busy,setBusy]=useState(false);
