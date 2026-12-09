@@ -69,3 +69,13 @@ export async function signInPasswordless(){
 }
 export function listPasskeys(){return apiRequest<never,PasskeyInfo[]>({path,method:'GET'});}
 export function removePasskey(credentialId:string,password:string,totp:string){return apiRequest<{credentialId:string;password:string;totp:string},boolean>({path:path+'/remove',method:'POST',body:{credentialId,password,totp},retry:false});}
+
+/** Obtain a fresh user-verified assertion for a server-issued sensitive action. No login or token replacement. */
+export async function sensitivePasskeyAssertion(optionsJson:string):Promise<string>{
+ available();
+ const p=(JSON.parse(optionsJson) as {publicKey:RequestJson}).publicKey;
+ const publicKey:PublicKeyCredentialRequestOptions={...p,challenge:bytes(p.challenge),allowCredentials:descriptors(p.allowCredentials),userVerification:'required'};
+ const credential=await navigator.credentials.get({publicKey});
+ if(!(credential instanceof PublicKeyCredential))throw new Error('Authorization cancelled');
+ return response(credential,false);
+}
