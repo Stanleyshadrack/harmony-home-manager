@@ -1,7 +1,7 @@
 name: M-Pesa registry UI validation
 on:
   push:
-    branches: ['feat/mpesa-merchant-collections-20261209']
+    branches: ['feat/mpesa-merchant-collections-20261209', 'fix/merchant-activation-release-recovery-20261209']
   workflow_dispatch:
 permissions:
   contents: read
