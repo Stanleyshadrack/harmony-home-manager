@@ -18,7 +18,32 @@ type Target={id:number;displayName:string};
 type RequestRow={request_id:string;maker_user_id:number;reason:string;approval_status:string;decision_reason:string|null;checker_user_id:number|null;created_at:string};
 type EventRow={id:number;actor_user_id:number;previous_status:string;next_status:string;reason:string;created_at:string};
 type Lifecycle={readiness:{status:string;ownership_verified:boolean;current_credentials_approved:boolean;provider_eligibility_verified:boolean;production_activation_enabled:boolean};history:EventRow[];requests:RequestRow[]};
-type OAuthStatus={probeEnabled:boolean;canTest:boolean;outcome:string;oauthVerified:boolean;checkedAt?:string|null;attemptedAt?:string|null};
+type OAuthStatus={probeEnabled:boolean;canTest:boolean;outcome:string;oauthVerified:boolean;checkedAt?:string|null;attemptedAt?:string|null;attemptId?:string;category?:string;httpStatus?:number|null;durationMs?:number;vaultStatus?:string};
+const oauthMessages:Record<string,[string,string]>={
+ OAUTH_OK:['Connection verified','Safaricom accepted the approved Consumer Key and Secret. Merchant eligibility and STK passkey verification are still required.'],
+ AUTH_REJECTED:['Authentication rejected','Safaricom did not accept the credentials. Confirm the production application and access with Safaricom before replacing approved credentials.'],
+ CREDENTIAL_DECRYPTION_FAILED:['Credential vault unavailable','Harmony could not unlock the approved credentials. Contact your administrator with the verification reference.'],
+ INVALID_CREDENTIAL_PAYLOAD:['Stored credentials could not be read','Ask your administrator to review the approved credential record.'],
+ CONNECTION_TIMEOUT:['Safaricom response timed out','Try again after one minute. Contact support if this continues.'],
+ DNS_FAILURE:['Provider address could not be resolved','Ask your administrator to check backend network and DNS connectivity.'],
+ TLS_FAILURE:['Secure connection failed','Ask your administrator to check TLS connectivity to Safaricom.'],
+ CONNECTION_FAILED:['Unable to reach Safaricom','Try again after one minute. If the issue persists, contact support.'],
+ PROVIDER_RATE_LIMITED:['Provider rate limit reached','Allow the provider time to recover before retrying.'],
+ PROVIDER_SERVER_ERROR:['Safaricom service error','Try again later. No credential changes are required based on this result alone.'],
+ PROVIDER_HTTP_ERROR:['Unexpected provider HTTP response','Share the verification reference and HTTP status with support.'],
+ INVALID_PROVIDER_RESPONSE:['Unexpected provider response','Contact support with the verification reference.'],
+ ACCESS_TOKEN_MISSING:['Access token not received','Ask support to investigate the provider authentication response.'],
+ RESPONSE_TOO_LARGE:['Provider response could not be processed','Contact support with the verification reference.'],
+ INTERRUPTED:['Verification interrupted','Refresh the status and retry after one minute.'],
+ INTERNAL_ERROR:['Verification could not be completed','Contact support with the verification reference.'],
+ PROVIDER_UNAVAILABLE:['Connection not verified','The previous check has no detailed diagnosis. Run a new verification to identify the cause.'],
+ NOT_TESTED:['Connection not yet tested','Run a verification using the approved production credentials.'],
+ IN_PROGRESS:['Verification in progress','Refresh to see the result.'],
+ INCOMPLETE:['Verification incomplete','Refresh and retry after one minute.'],
+ SUPERSEDED:['Verification no longer current','The merchant configuration changed. Verify the current approved credentials.']
+};
+function oauthMessage(value:OAuthStatus){return oauthMessages[value.category==='LEGACY_RESULT'?value.outcome:value.category??value.outcome]??oauthMessages.PROVIDER_UNAVAILABLE;}
+
 type EligibilityRow={id:string;provider_reference:string;account_type:string;receiving_number:string;business_shortcode:string;created_at:string;expires_at:string;recorded_by:number;decision:string|null;reason:string|null;status:string};
 type EligibilityStatus={eligibilityEvidenceCurrent:boolean;productionActivationEnabled:boolean;history:EligibilityRow[]};
 type QueueRow={id:number;display_name:string;business_name:string;status:string;environment:string;account_type:string;receiving_number:string};
@@ -38,7 +63,8 @@ export function MerchantLifecycleDialog({target,onClose,onChanged}:{target:Targe
   setTesting(true);setOAuthError('');
   try{
    await apiRequest({path:base+'/'+target.id+'/production-oauth-test',method:'POST',retry:false,timeout:25000});
-   await oq.refetch();await eq.refetch();
+   const refreshed=await oq.refetch();await eq.refetch();
+   if(refreshed.data){const [title,description]=oauthMessage(refreshed.data);if(refreshed.data.oauthVerified)toast.success(title,{description});else toast.warning(title,{description});}
   }catch{setOAuthError('Unable to complete verification. Refresh the status and retry after one minute. No payment was initiated.');await oq.refetch();}
   finally{setTesting(false);}
  };
@@ -68,8 +94,18 @@ export function MerchantLifecycleDialog({target,onClose,onChanged}:{target:Targe
  <h3 className="font-medium">Safaricom connection verification</h3>
  <p className="text-muted-foreground">Tests the approved Consumer Key and Secret only. This does not verify the STK passkey, Till or Paybill eligibility, or activate payments.</p>
  {oq.isPending?<p role="status">Loading verification status…</p>:oq.isError?<p role="alert">Verification status unavailable.</p>:oq.data&&<>
- <div className="flex flex-wrap justify-between gap-2"><span>OAuth authentication</span><Badge variant="outline">{human(oq.data.outcome)}</Badge></div>
- {oq.data.checkedAt&&<p className="text-xs text-muted-foreground">Last checked: {new Date(oq.data.checkedAt).toLocaleString()}</p>}
+ <div role="status" className={`space-y-2 rounded-lg border p-3 ${oq.data.oauthVerified?'border-emerald-500/40 bg-emerald-500/5':'border-amber-500/30 bg-muted/30'}`}>
+ <p className="font-semibold">{oauthMessage(oq.data)[0]}</p>
+ <p className="text-muted-foreground leading-relaxed">{oauthMessage(oq.data)[1]}</p>
+ <p className="text-xs text-muted-foreground">No payment was initiated.</p>
+ {oq.data.attemptId&&<details className="text-xs"><summary className="cursor-pointer font-medium">Verification details</summary><dl className="mt-2 space-y-1 break-all">
+ <div>Environment: Production</div><div>Provider: api.safaricom.co.ke</div>
+ {oq.data.vaultStatus&&<div>Credential vault: {oq.data.vaultStatus==='DECRYPTED'?'Unlocked':oq.data.vaultStatus==='DECRYPTION_FAILED'?'Could not unlock':oq.data.vaultStatus==='INVALID_PAYLOAD'?'Invalid record':'Not checked'}</div>}
+ {oq.data.httpStatus!=null&&<div>Provider HTTP status: {oq.data.httpStatus}</div>}
+ {oq.data.durationMs!=null&&<div>Check duration: {oq.data.durationMs} ms</div>}
+ <div>Reference: {oq.data.attemptId}</div></dl></details>}
+ </div>
+ {oq.data.checkedAt&&<p className="text-xs text-muted-foreground">Last checked: {new Date(oq.data.checkedAt).toLocaleString('en-KE',{timeZone:'Africa/Nairobi'})+' EAT'}</p>}
  {!oq.data.probeEnabled&&<p className="text-muted-foreground">Provider connection testing is disabled in this environment.</p>}
  {oq.data.canTest&&!admin&&<Button className="whitespace-normal" disabled={testing||busy||!!action||oq.data.outcome==='IN_PROGRESS'} onClick={()=>void testOAuth()}>{testing?'Verifying…':'Verify Safaricom connection'}</Button>}
  </>}
