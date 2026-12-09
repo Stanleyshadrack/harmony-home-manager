@@ -70,7 +70,7 @@ try{
    await page.getByText('Till 1234567',{exact:true}).waitFor();
    assert.equal(await overflow(),false,'registry page overflow');
    await page.screenshot({path:'collections-qa-screenshots/registry-'+width+'-'+theme+'.png'});
-   await page.getByRole('button',{name:'Ownership evidence',exact:true}).click();
+   await page.getByRole('button',{name:'Ownership evidence',exact:true}).filter({visible:true}).last().click();
    await dialog.getByLabel('Evidence image (PNG or JPEG, max 1 MiB)').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/hI0AAAAASUVORK5CYII=','base64')});
    await dialog.getByRole('button',{name:'Upload evidence'}).click();
    await dialog.getByRole('button',{name:'Download',exact:true}).waitFor();
