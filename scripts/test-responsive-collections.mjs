@@ -117,6 +117,11 @@ try{
    if(p==='/api/users/me')return route.fulfill({json:{id:92,firstName:'Example',lastName:'Reviewer'}});
    if(p==='/api/system-maintenance/status'||p==='/api/system-maintenance/me')return route.fulfill({json:{enabled:false}});
    if(p==='/api/collections/merchants/oversight')return route.fulfill({json:[]});
+   if(p==='/api/collections/step-up/application-review-queue')return route.fulfill({json:[
+    {...merchant,status:'PENDING_VERIFICATION',ownership_status:reviewed?'VERIFIED':'UNDER_REVIEW',ownership_verified:reviewed,property_scope_valid:true,property_count:2,current_credentials_approved:false,eligibility_current:false,production_activation_enabled:false,emergency_review_clear:true,credential_review_pending:false,activation_review_pending:false},
+    {...merchant,id:22,display_name:'Synthetic production merchant',business_name:'Example verified business',account_type:'PAYBILL',receiving_number:'987654',environment:'PRODUCTION',status:'PENDING_VERIFICATION',ownership_status:'VERIFIED',ownership_verified:true,property_scope_valid:true,property_count:1,current_credentials_approved:credentialReviewed,eligibility_current:false,production_activation_enabled:false,emergency_review_clear:true,credential_review_pending:!credentialReviewed,activation_review_pending:false}
+   ]});
+   if(/^\/api\/collections\/step-up\/\d+\/application-progress$/.test(p))return route.fulfill({json:{oauthVerified:false,eligibilityCurrent:false,productionActivationEnabled:false}});
    if(p==='/api/collections/step-up/approvals')return route.fulfill({json:[{request_id:'a0000000-0000-4000-8000-000000000031',merchant_id:22,landlord_id:11,company_id:10,maker_user_id:91,ownership_round:1,credential_version:1,created_at:'2026-12-09T00:00:00Z',business_name:'Example verified business',account_type:'PAYBILL',receiving_number:'987654',approval_status:credentialReviewed?'APPROVED':'PENDING_APPROVAL',decision:credentialReviewed?'APPROVED':null,reason:credentialReviewed?'Independent configuration review':null,checker_user_id:credentialReviewed?92:null}]});
    if(p==='/api/collections/step-up/22/begin'&&route.request().method()==='POST'){
     assert.equal(route.request().postDataJSON().purpose,'CREDENTIAL_APPROVAL');return route.fulfill({json:{challengeId:'a0000000-0000-4000-8000-000000000032',method:'TOTP',optionsJson:null,expiresInSeconds:180}});
@@ -137,7 +142,8 @@ try{
   });
   try{
    await page.goto(base+'/settings');await page.getByRole('tab',{name:'Payment Integrations'}).click({timeout:30000});
-   await page.getByRole('button',{name:'Review evidence'}).click();
+   await page.getByRole('button',{name:/Example merchant/}).click();
+   await page.getByRole('button',{name:'Review ownership',exact:true}).click();
    const dialog=page.getByRole('dialog');
    await dialog.getByLabel('Decision',{exact:true}).selectOption('VERIFIED');
    await dialog.getByLabel('Review explanation').fill('Synthetic independent confirmation');
@@ -150,8 +156,9 @@ try{
    await dialog.getByLabel('Current Harmony password').fill('synthetic-password');
    await dialog.getByLabel('Authenticator code').fill('123456');
    await page.screenshot({path:'collections-qa-screenshots/admin-review-'+width+'-'+theme+'.png'});
-   await dialog.getByRole('button',{name:'Authorize and record decision'}).click();await page.getByText('No pending ownership reviews on this page.',{exact:true}).waitFor();
+   await dialog.getByRole('button',{name:'Authorize and record decision'}).click();await page.getByRole('button',{name:'View ownership history',exact:true}).waitFor();
    assert.equal(reviewed,true);
+   await page.getByRole('button',{name:/Synthetic production merchant/}).click();
    await page.getByRole('button',{name:'Review request',exact:true}).click();
    await dialog.getByLabel('Approval decision',{exact:true}).selectOption('APPROVED');
    assert.equal(await dialog.getByRole('button',{name:'Authorize approval decision'}).isDisabled(),true);
