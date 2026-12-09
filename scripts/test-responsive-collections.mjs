@@ -14,7 +14,7 @@ try{
   await context.addInitScript(({token,theme})=>{sessionStorage.setItem('accessToken',token);sessionStorage.setItem('refreshToken','mock-refresh');sessionStorage.setItem('apartment:tab-only-auth','true');localStorage.setItem('theme',theme);},{token,theme});
   const page=await context.newPage();
   const properties=[{id:11,name:'Heights',merchant_id:null,reserved_by_other_scope:false},{id:12,name:'LCM Apartments',merchant_id:null,reserved_by_other_scope:false},{id:13,name:'Example Property',merchant_id:null,reserved_by_other_scope:false}];
-  const accounts=[], evidence=[];
+  const accounts=[{id:22,displayName:'Synthetic production merchant',businessName:'Example verified business',accountType:'PAYBILL',receivingNumber:'987654',businessShortcode:'987654',storeNumber:null,headOfficeNumber:null,integrationMode:'DARAJA',environment:'PRODUCTION',referenceStrategy:'TENANT',status:'PENDING_VERIFICATION',credentialsConfigured:false,propertyIds:[13],ownershipStatus:'VERIFIED'}], evidence=[];
   await context.route('**/*',async route=>{
    const url=new URL(route.request().url());if(url.origin!==new URL(base).origin)return route.abort();
    const p=url.pathname;
@@ -23,20 +23,28 @@ try{
    if(p==='/api/users/me')return route.fulfill({json:{id:91,firstName:'Example',lastName:'Owner'}});
    if(p==='/api/system-maintenance/status'||p==='/api/system-maintenance/me')return route.fulfill({json:{enabled:false,message:'',enabledAt:null,updatedAt:null}});
    if(p==='/api/subscriptions/features')return route.fulfill({json:{secureMessaging:false,reminders:false,financialReports:false}});
-   if(p==='/api/collections/merchants/options')return route.fulfill({json:{properties,productionActivationEnabled:false}});
+   if(p==='/api/collections/merchants/options')return route.fulfill({json:{properties,productionActivationEnabled:false,productionCredentialSubmissionEnabled:true}});
    if(p==='/api/collections/merchants'&&route.request().method()==='GET')return route.fulfill({json:{content:accounts,totalElements:accounts.length}});
    if(p==='/api/collections/merchants'&&route.request().method()==='POST'){
     const r=route.request().postDataJSON();assert.equal(r.integrationMode,'MANUAL');assert.equal(r.environment,'MANUAL');assert.deepEqual(r.propertyIds,[11,12]);assert.equal('consumerSecret' in r,false);
     const m={...r,id:21,status:'DRAFT',credentialsConfigured:false};accounts.push(m);properties.filter(p=>r.propertyIds.includes(p.id)).forEach(p=>p.merchant_id=21);return route.fulfill({json:m});
    }
-   if(p==='/api/collections/ownership/21')return route.fulfill({json:{ownershipStatus:accounts[0]?.ownershipStatus??'NOT_SUBMITTED',reviewRound:accounts[0]?.status==='PENDING_VERIFICATION'?1:0,evidence,reviews:[]}});
+   if(p==='/api/collections/step-up/22/begin'&&route.request().method()==='POST'){
+    const body=route.request().postDataJSON();assert.equal(body.purpose,'PRODUCTION_CREDENTIALS');assert.equal(body.method,'TOTP');
+    assert.equal('credentials' in body,false);return route.fulfill({json:{challengeId:'a0000000-0000-4000-8000-000000000022',method:'TOTP',optionsJson:null,expiresInSeconds:180}});
+   }
+   if(p==='/api/collections/step-up/22/production-credentials'&&route.request().method()==='POST'){
+    const body=route.request().postDataJSON();assert.equal(body.proof.challengeId,'a0000000-0000-4000-8000-000000000022');assert.equal(body.proof.totp,'123456');assert.equal(body.credentials.consumerSecret,'synthetic-secret');
+    const m=accounts.find(m=>m.id===22);m.credentialsConfigured=true;return route.fulfill({json:m});
+   }
+   if(p==='/api/collections/ownership/21')return route.fulfill({json:{ownershipStatus:accounts.find(m=>m.id===21)?.ownershipStatus??'NOT_SUBMITTED',reviewRound:accounts.find(m=>m.id===21)?.status==='PENDING_VERIFICATION'?1:0,evidence,reviews:[]}});
    if(p==='/api/collections/ownership/21/evidence'&&route.request().method()==='POST'){
     const r=route.request().postDataJSON();assert.equal(r.kind,'MERCHANT_CONFIRMATION');assert.ok(r.base64.length>20);
     const e={id:'a0000000-0000-4000-8000-000000000001',evidence_kind:r.kind,byte_size:100,created_at:'2026-12-09T00:00:00Z'};
     evidence.push(e);return route.fulfill({json:{id:e.id,kind:r.kind}});
    }
    if(p==='/api/collections/merchants/21/submit'&&route.request().method()==='POST'){
-    assert.equal(evidence.length,1);accounts[0].status='PENDING_VERIFICATION';accounts[0].ownershipStatus='UNDER_REVIEW';return route.fulfill({json:accounts[0]});
+    assert.equal(evidence.length,1);const m=accounts.find(m=>m.id===21);m.status='PENDING_VERIFICATION';m.ownershipStatus='UNDER_REVIEW';return route.fulfill({json:m});
    }
    return route.fulfill({status:404,json:{message:'Mock endpoint not supplied'}});
   });
@@ -72,6 +80,17 @@ try{
    await page.getByRole('button',{name:'Submit for verification'}).click();
    await dialog.getByRole('button',{name:'Submit',exact:true}).click();
    await page.getByText('Ownership: UNDER REVIEW',{exact:true}).waitFor();
+   await page.getByRole('button',{name:'Connect production credentials'}).click();
+   await dialog.getByLabel('Consumer Key',{exact:true}).fill('synthetic-key');
+   await dialog.getByLabel('Consumer Secret',{exact:true}).fill('synthetic-secret');
+   await dialog.getByLabel('M-Pesa Online Passkey',{exact:true}).fill('synthetic-pass');
+   await dialog.getByLabel('Verification method').selectOption('TOTP');
+   await dialog.getByLabel('Current Harmony password').fill('synthetic-password');
+   await dialog.getByLabel('Authenticator code').fill('123456');
+   assert.equal(await overflow(),false,'credential authorization page overflow');
+   // Do not capture credentials/factor inputs, even synthetic ones.
+   await dialog.getByRole('button',{name:'Authorize and save credentials'}).click();
+   await page.getByRole('button',{name:'Replace production credentials'}).waitFor();
    console.log('PASS',width,theme);
   }catch(e){await page.screenshot({path:'collections-qa-screenshots/failure-'+width+'-'+theme+'.png'});console.log('Failure route:',new URL(page.url()).pathname);throw e;}
   finally{await context.close();}
