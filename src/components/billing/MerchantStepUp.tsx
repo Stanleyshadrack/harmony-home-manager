@@ -1,0 +1,45 @@
+import {useRef,useState,useEffect} from 'react';
+import {apiRequest} from '@/api/https';
+import {sensitivePasskeyAssertion,supportsPasskeys} from '@/lib/passkeys';
+import {Button} from '@/components/ui/button';
+import {Input} from '@/components/ui/input';
+import {Label} from '@/components/ui/label';
+import {ShieldCheck,KeyRound} from 'lucide-react';
+export const merchantStepUpEnabled=process.env.NEXT_PUBLIC_COLLECTIONS_STEP_UP_ENABLED==='true';
+export type SensitiveProof={challengeId:string;response?:string;password?:string;totp?:string};
+export type SensitivePurpose='PRODUCTION_CREDENTIALS'|'OWNERSHIP_DECISION'|'CREDENTIAL_APPROVAL'|'MERCHANT_SUSPENSION'|'ACTIVATION_REQUEST'|'ACTIVATION_DECISION'|'ELIGIBILITY_SUBMISSION'|'ELIGIBILITY_DECISION'|'APPLICATION_SUBMISSION'|'APPLICATION_REVIEW';
+type Options={challengeId:string;method:'PASSKEY'|'TOTP';optionsJson:string|null;expiresInSeconds:number};
+export function MerchantStepUp({merchantId,purpose,disabled,onAuthorize,onBusy,label}:{merchantId:number;purpose:SensitivePurpose;disabled?:boolean;onAuthorize:(proof:SensitiveProof)=>Promise<void>;onBusy?:(busy:boolean)=>void;label:string}){
+ const [method,setMethod]=useState<'PASSKEY'|'TOTP'>('PASSKEY'),[password,setPassword]=useState(''),[totp,setTotp]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const lock=useRef(false),active=useRef(true);
+ useEffect(()=>{active.current=true;return()=>{active.current=false;}},[]);
+ async function authorize(){
+  if(lock.current||disabled||!merchantStepUpEnabled)return;
+  lock.current=true;setBusy(true);onBusy?.(true);setError('');
+  try{
+   const opt=await apiRequest<{purpose:SensitivePurpose;method:string},Options>({path:'/api/collections/step-up/'+merchantId+'/begin',method:'POST',body:{purpose,method},retry:false});
+   if(opt.method!==method||!opt.challengeId)throw Error('Authorization unavailable');
+   let proof:SensitiveProof;
+   if(method==='PASSKEY'){
+    if(!opt.optionsJson)throw Error('Passkey unavailable');
+    proof={challengeId:opt.challengeId,response:await sensitivePasskeyAssertion(opt.optionsJson)};
+   }else proof={challengeId:opt.challengeId,password,totp};
+   if(!active.current)return;
+   await onAuthorize(proof);
+  }catch(e){if(active.current){
+    const message=e instanceof Error?e.message:'';
+    const guidance:Record<string,string>={
+      STEP_UP_ACCOUNT_NOT_READY:'Your Harmony account is not ready for sensitive changes. Check email verification, onboarding and password setup; sign in again. Contact your administrator if the issue persists.',
+      STEP_UP_PASSKEY_NOT_ENROLLED:'No registered Harmony passkey was found. Enroll a passkey in account Settings or use your enrolled authenticator.',
+      STEP_UP_PASSKEY_UNAVAILABLE:'The passkey service is currently unavailable. Use your enrolled authenticator or retry later.',
+      STEP_UP_SESSION_CHANGED:'Your security session changed. Sign in again and reopen this form.',
+      STEP_UP_AUTHENTICATOR_NOT_ENROLLED:'No enrolled Harmony authenticator was found. Set up an authenticator in account Settings or use a registered passkey.'
+    };
+    const code=Object.keys(guidance).find(k=>message.includes(k));
+    setError(code?guidance[code]:message.includes('[HTTP 409]')?'Authorization request could not proceed. Refresh merchant status and retry after ten seconds.': 'Authorization was not completed. Verify your enrolled factor and current session, then retry after ten seconds. If the issue persists, contact your administrator.');
+   }}
+  finally{lock.current=false;if(active.current){setPassword('');setTotp('');setBusy(false);onBusy?.(false);}}
+ }
+ if(!merchantStepUpEnabled)return <p role="status" className="text-sm text-muted-foreground">Sensitive changes are disabled in this environment.</p>;
+ return <div className="space-y-3 rounded-lg border p-3"><div className="flex items-center gap-2 font-medium"><ShieldCheck className="h-4 w-4 shrink-0"/>Authorize this change</div><p className="text-sm text-muted-foreground">Use a registered Harmony passkey or your current password and an enrolled authenticator app. Email codes and ordinary login sessions do not authorize this action.</p><Label htmlFor="merchant-stepup-method">Verification method</Label><select id="merchant-stepup-method" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring" disabled={busy||disabled} value={method} onChange={e=>{setMethod(e.target.value as 'PASSKEY'|'TOTP');setError('');setPassword('');setTotp('');}}><option value="PASSKEY">Registered passkey</option><option value="TOTP">Password + authenticator code</option></select>{method==='PASSKEY'?<p className="text-xs text-muted-foreground">Use your device's fingerprint, face recognition or security key. If unavailable, enroll a passkey in Settings.</p>:<><Label htmlFor="merchant-stepup-password">Current Harmony password</Label><Input id="merchant-stepup-password" type="password" autoComplete="current-password" maxLength={72} value={password} disabled={busy||disabled} onChange={e=>setPassword(e.target.value)}/><Label htmlFor="merchant-stepup-totp">Authenticator code</Label><Input id="merchant-stepup-totp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={totp} disabled={busy||disabled} onChange={e=>setTotp(e.target.value.replace(/\D/g,''))}/><p className="text-xs text-muted-foreground">Use a fresh six-digit code from an enrolled Harmony authenticator. Never enter an M-Pesa PIN or Safaricom OTP.</p></>}{error&&<p role="alert" className="text-sm text-destructive">{error}</p>}<Button className="h-auto min-h-10 w-full whitespace-normal" disabled={busy||disabled||(method==='TOTP'?(!password||!/^\d{6}$/.test(totp)):!supportsPasskeys())} onClick={()=>void authorize()}><KeyRound className="mr-2 h-4 w-4 shrink-0"/>{busy?'Authorizing…':label}</Button></div>;
+}

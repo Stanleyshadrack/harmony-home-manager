@@ -1,0 +1,52 @@
+name: M-Pesa registry UI validation
+on:
+  push:
+    branches: ['feat/mpesa-merchant-collections-20261209']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: merchant-registry-frontend-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    env:
+      NEXT_PUBLIC_COLLECTIONS_REGISTRY_ENABLED: 'true'
+      NEXT_PUBLIC_COLLECTIONS_STEP_UP_ENABLED: 'true'
+      NEXT_PUBLIC_API_URL: ''
+      VERCEL: '1'
+      COLLECTIONS_QA_URL: http://127.0.0.1:3100
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: |
+          npm install --prefix /tmp/collections-browser --no-save playwright@1.58.2
+          ln -s /tmp/collections-browser/node_modules/playwright node_modules/playwright
+          /tmp/collections-browser/node_modules/.bin/playwright install --with-deps chromium
+      - name: Run local mock-only browser validation
+        run: |
+          ./node_modules/.bin/next start --hostname 127.0.0.1 --port 3100 > /tmp/collections-next.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/collections-next.log' EXIT
+          ready=0
+          for i in $(seq 1 60); do
+            if ! kill -0 "$pid" 2>/dev/null; then exit 1; fi
+            if curl --fail --silent http://127.0.0.1:3100/ >/dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" = 1
+          node scripts/test-responsive-collections.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: collections-ui-screenshots
+          path: collections-qa-screenshots/
+          if-no-files-found: warn

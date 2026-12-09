@@ -1,3 +1,4 @@
+import { MerchantRegistry, merchantRegistryEnabled } from '@/components/billing/MerchantRegistry';
 import { TrustedDevicesPanel } from '@/components/settings/TrustedDevicesPanel';
 import {passkeysEnabled} from '@/lib/passkeys';
 import { PasskeyPanel } from '@/components/settings/PasskeyPanel';
@@ -164,7 +165,9 @@ export default function Settings() {
           <TabsTrigger value="security" className="gap-2"><ShieldCheck className="h-4 w-4" />Security</TabsTrigger>
           <TabsTrigger value="notifications" className="gap-2"><Bell className="h-4 w-4" />Notifications & Sounds</TabsTrigger>
           {user?.role === 'super_admin' && <TabsTrigger value="maintenance">System Maintenance</TabsTrigger>}
+          {merchantRegistryEnabled&&(user?.role==='landlord'||user?.role==='super_admin')&&<TabsTrigger value="payment-integrations">Payment Integrations</TabsTrigger>}
         </TabsList>
+        {merchantRegistryEnabled&&(user?.role==='landlord'||user?.role==='super_admin')&&<TabsContent value="payment-integrations"><MerchantRegistry/></TabsContent>}
         <TabsContent value="account" className="grid gap-6 lg:grid-cols-3">
         {/* Profile Card */}
         <Card className="lg:col-span-1">

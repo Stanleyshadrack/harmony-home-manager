@@ -1,4 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { apiRequest } from '@/api/https';
+import { useAuth } from '@/contexts/AuthContext';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -45,12 +48,35 @@ export function TenantPaymentForm({ invoices, onSubmit, isLoading, selectedInvoi
   const selected = form.watch('invoiceId');
   const isAdvance = selected === 'advance';
   const chosen = unpaid.find(i => String(i.id) === selected);
+  const { user } = useAuth();
+  const submitLock = useRef(false);
+  const availability = useQuery({
+    queryKey: ['tenant-invoice-mpesa-availability',user?.id,chosen?.id],
+    queryFn: () => apiRequest<never,{available:boolean;reason?:string}>({
+      path: '/api/billing/invoice/'+chosen!.id+'/mpesa-availability', method:'GET', retry:false,
+    }),
+    enabled: !isAdvance && !!chosen && !!user?.id,
+    retry:false, staleTime:0, refetchOnMount:'always', refetchOnWindowFocus:true,
+  });
+  const invoiceAvailable = !isAdvance && !!chosen && availability.isSuccess &&
+    !availability.isFetching && availability.data?.available === true;
+  const submitSafely = async (data:PaymentFormData) => {
+    if(submitLock.current || isLoading || (!isAdvance && !invoiceAvailable)) return;
+    submitLock.current=true;
+    try {
+      if(data.invoiceId !== 'advance'){
+        const result=await availability.refetch();
+        if(!result.isSuccess || result.data?.available !== true) return;
+      }
+      await onSubmit(data);
+    } finally {submitLock.current=false;}
+  };
   const money = (value: number) => new Intl.NumberFormat('en-KE', {
     style:'currency', currency:'KES', maximumFractionDigits:2,
   }).format(value);
 
   return <Form {...form}>
-    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+    <form onSubmit={form.handleSubmit(submitSafely)} className="space-y-4">
       <div className="flex items-center gap-2 rounded-lg border bg-muted/30 p-3">
         <Smartphone className="h-5 w-5 text-primary" />
         <div>
@@ -106,6 +132,11 @@ export function TenantPaymentForm({ invoices, onSubmit, isLoading, selectedInvoi
           <p>Balance: <strong>{money(chosen.balance)}</strong></p>
         </CardContent>
       </Card>}
+      {!isAdvance && chosen && !invoiceAvailable && <div className="space-y-2 rounded-lg border border-amber-500/30 bg-muted/30 p-3 text-sm" role="status">
+        <p className="font-medium">{availability.isFetching?'Checking M-Pesa availability…':'M-Pesa temporarily unavailable'}</p>
+        {!availability.isFetching&&<p className="text-muted-foreground">{availability.data?.reason==='INVOICE_NOT_PAYABLE'?'This invoice is no longer payable. Refresh your invoices.':'Your property does not currently have an available M-Pesa payment route. Contact your landlord for approved payment options.'}</p>}
+        <Button type="button" size="sm" variant="outline" disabled={availability.isFetching||isLoading} onClick={()=>void availability.refetch()}>Refresh payment availability</Button>
+      </div>}
       <FormField control={form.control} name="amount" render={({field}) => (
         <FormItem><FormLabel>Amount (KES)</FormLabel>
           <FormControl><Input type="number" min="1" step="1" max={chosen?.balance}
@@ -121,7 +152,7 @@ export function TenantPaymentForm({ invoices, onSubmit, isLoading, selectedInvoi
       )}/>
       <Button type="submit" className="w-full" disabled={isLoading ||
           (isAdvance && eligibleProperties.length > 1 && !form.watch('propertyId')) ||
-          (!isAdvance && !chosen) ||
+          (!isAdvance && !invoiceAvailable) ||
           !Number.isInteger(form.watch('amount')) || form.watch('amount') <= 0 ||
           (!isAdvance && form.watch('amount') > (chosen?.balance ?? 0))}>
         {isLoading ? 'Sending STK request…' : `Request M-Pesa payment · ${money(form.watch('amount') || 0)}`}

@@ -1,0 +1,169 @@
+// Mock-only browser verification. No production account, credential or payment.
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {chromium} from 'playwright';
+const base=process.env.COLLECTIONS_QA_URL||'http://127.0.0.1:3100';
+if(!['localhost','127.0.0.1'].includes(new URL(base).hostname))throw new Error('Use a local test server');
+const encode=o=>Buffer.from(JSON.stringify(o)).toString('base64url');
+const token=encode({alg:'HS256',typ:'JWT'})+'.'+encode({sub:'owner@example.test',role:'LANDLORD',userId:91,exp:Math.floor(Date.now()/1000)+3600})+'.mock';
+await mkdir('collections-qa-screenshots',{recursive:true});
+const browser=await chromium.launch({headless:true});
+try{
+ for(const width of [320,360,390,768,1024,1366,1440,1920])for(const theme of ['light','dark']){
+  const context=await browser.newContext({viewport:{width,height:width<768?720:900},colorScheme:theme,serviceWorkers:'block'});
+  await context.addInitScript(({token,theme})=>{sessionStorage.setItem('accessToken',token);sessionStorage.setItem('refreshToken','mock-refresh');sessionStorage.setItem('apartment:tab-only-auth','true');localStorage.setItem('theme',theme);},{token,theme});
+  const page=await context.newPage();
+  const properties=[{id:11,name:'Heights',merchant_id:null,reserved_by_other_scope:false},{id:12,name:'LCM Apartments',merchant_id:null,reserved_by_other_scope:false},{id:13,name:'Example Property',merchant_id:null,reserved_by_other_scope:false}];
+  const accounts=[{id:22,displayName:'Synthetic production merchant',businessName:'Example verified business',accountType:'PAYBILL',receivingNumber:'987654',businessShortcode:'987654',storeNumber:null,headOfficeNumber:null,integrationMode:'DARAJA',environment:'PRODUCTION',referenceStrategy:'TENANT',status:'PENDING_VERIFICATION',credentialsConfigured:false,propertyIds:[13],ownershipStatus:'VERIFIED'}], evidence=[];
+  await context.route('**/*',async route=>{
+   const url=new URL(route.request().url());if(url.origin!==new URL(base).origin)return route.abort();
+   const p=url.pathname;
+   if(!p.startsWith('/api/'))return route.continue();
+   if(p==='/api/auth/me')return route.fulfill({json:{id:91,email:'owner@example.test',role:'LANDLORD',settlementOnly:false}});
+   if(p==='/api/users/me')return route.fulfill({json:{id:91,firstName:'Example',lastName:'Owner'}});
+   if(p==='/api/system-maintenance/status'||p==='/api/system-maintenance/me')return route.fulfill({json:{enabled:false,message:'',enabledAt:null,updatedAt:null}});
+   if(p==='/api/subscriptions/features')return route.fulfill({json:{secureMessaging:false,reminders:false,financialReports:false}});
+   if(p==='/api/collections/merchants/options')return route.fulfill({json:{properties,productionActivationEnabled:false,productionCredentialSubmissionEnabled:true}});
+   if(p==='/api/collections/merchants'&&route.request().method()==='GET')return route.fulfill({json:{content:accounts,totalElements:accounts.length}});
+   if(p==='/api/collections/merchants'&&route.request().method()==='POST'){
+    const r=route.request().postDataJSON();assert.equal(r.integrationMode,'MANUAL');assert.equal(r.environment,'MANUAL');assert.deepEqual(r.propertyIds,[11,12]);assert.equal('consumerSecret' in r,false);
+    const m={...r,id:21,status:'DRAFT',credentialsConfigured:false};accounts.push(m);properties.filter(p=>r.propertyIds.includes(p.id)).forEach(p=>p.merchant_id=21);return route.fulfill({json:m});
+   }
+   if(p==='/api/collections/step-up/approvals')return route.fulfill({json:[{request_id:'a0000000-0000-4000-8000-000000000031',merchant_id:22,landlord_id:11,company_id:10,maker_user_id:91,ownership_round:1,credential_version:1,created_at:'2026-12-09T00:00:00Z',business_name:'Example verified business',account_type:'PAYBILL',receiving_number:'987654',approval_status:'PENDING_APPROVAL'}]});
+   if(p==='/api/collections/step-up/22/begin'&&route.request().method()==='POST'){
+    const body=route.request().postDataJSON();assert.equal(body.purpose,'PRODUCTION_CREDENTIALS');assert.equal(body.method,'TOTP');
+    assert.equal('credentials' in body,false);return route.fulfill({json:{challengeId:'a0000000-0000-4000-8000-000000000022',method:'TOTP',optionsJson:null,expiresInSeconds:180}});
+   }
+   if(p==='/api/collections/step-up/22/production-credentials'&&route.request().method()==='POST'){
+    const body=route.request().postDataJSON();assert.equal(body.proof.challengeId,'a0000000-0000-4000-8000-000000000022');assert.equal(body.proof.totp,'123456');assert.equal(body.credentials.consumerSecret,'synthetic-secret');
+    const m=accounts.find(m=>m.id===22);m.credentialsConfigured=true;m.credentialApprovalStatus='PENDING_APPROVAL';return route.fulfill({json:m});
+   }
+   if(p==='/api/collections/ownership/21')return route.fulfill({json:{ownershipStatus:accounts.find(m=>m.id===21)?.ownershipStatus??'NOT_SUBMITTED',reviewRound:accounts.find(m=>m.id===21)?.status==='PENDING_VERIFICATION'?1:0,evidence,reviews:[]}});
+   if(p==='/api/collections/ownership/21/evidence'&&route.request().method()==='POST'){
+    const r=route.request().postDataJSON();assert.equal(r.kind,'MERCHANT_CONFIRMATION');assert.ok(r.base64.length>20);
+    const e={id:'a0000000-0000-4000-8000-000000000001',evidence_kind:r.kind,byte_size:100,created_at:'2026-12-09T00:00:00Z'};
+    evidence.push(e);return route.fulfill({json:{id:e.id,kind:r.kind}});
+   }
+   if(p==='/api/collections/merchants/21/submit'&&route.request().method()==='POST'){
+    assert.equal(evidence.length,1);const m=accounts.find(m=>m.id===21);m.status='PENDING_VERIFICATION';m.ownershipStatus='UNDER_REVIEW';return route.fulfill({json:m});
+   }
+   return route.fulfill({status:404,json:{message:'Mock endpoint not supplied'}});
+  });
+  try{
+   await page.goto(base+'/settings');
+   await page.getByRole('tab',{name:'Payment Integrations'}).click({timeout:30000});
+   await page.getByRole('heading',{name:'M-Pesa collection accounts'}).waitFor();
+   await page.getByRole('button',{name:'Add account'}).click();
+   const dialog=page.getByRole('dialog');
+   await dialog.getByLabel('Display name').fill('Example merchant');
+   await dialog.getByLabel('Registered business name').fill('Example business');
+   await dialog.getByLabel('Account type').selectOption('TILL');
+   await dialog.getByLabel('Customer-facing Till number').fill('1234567');
+   await dialog.getByLabel('Store number (optional)').fill('234567');
+   await dialog.getByRole('button',{name:'Continue'}).click();
+   await dialog.getByLabel('Search properties').fill('Heights');await dialog.getByRole('checkbox',{name:'Heights'}).check();
+   await dialog.getByLabel('Search properties').fill('LCM');await dialog.getByRole('checkbox',{name:'LCM Apartments'}).check();
+   await dialog.getByRole('button',{name:'Continue'}).click();
+   const overflow=()=>page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);
+   assert.equal(await overflow(),false,'wizard page overflow');
+   await page.screenshot({path:'collections-qa-screenshots/review-'+width+'-'+theme+'.png'});
+   await dialog.getByRole('button',{name:'Save draft'}).click();
+   await page.getByText('Till 1234567',{exact:true}).waitFor();
+   assert.equal(await overflow(),false,'registry page overflow');
+   await page.screenshot({path:'collections-qa-screenshots/registry-'+width+'-'+theme+'.png'});
+   await page.getByRole('button',{name:'Ownership evidence',exact:true}).filter({visible:true}).last().click();
+   await dialog.getByLabel('Evidence image (PNG or JPEG, max 1 MiB)').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/hI0AAAAASUVORK5CYII=','base64')});
+   await dialog.getByRole('button',{name:'Upload evidence'}).click();
+   await dialog.getByRole('button',{name:'Download',exact:true}).waitFor();
+   assert.equal(await overflow(),false,'ownership page overflow');
+   await page.screenshot({path:'collections-qa-screenshots/ownership-'+width+'-'+theme+'.png'});
+   await dialog.getByRole('button',{name:'Close',exact:true}).last().click();
+   await page.getByRole('button',{name:'Submit for verification'}).click();
+   await dialog.getByRole('button',{name:'Submit',exact:true}).click();
+   await page.getByText('Ownership: UNDER REVIEW',{exact:true}).waitFor();
+   await page.getByRole('button',{name:'Connect production credentials'}).click();
+   await dialog.getByLabel('Consumer Key',{exact:true}).fill('synthetic-key');
+   await dialog.getByLabel('Consumer Secret',{exact:true}).fill('synthetic-secret');
+   await dialog.getByLabel('M-Pesa Online Passkey',{exact:true}).fill('synthetic-pass');
+   await dialog.getByLabel('Verification method').selectOption('TOTP');
+   await dialog.getByLabel('Current Harmony password').fill('synthetic-password');
+   await dialog.getByLabel('Authenticator code').fill('123456');
+   assert.equal(await overflow(),false,'credential authorization page overflow');
+   // Do not capture credentials/factor inputs, even synthetic ones.
+   await dialog.getByRole('button',{name:'Authorize and save credentials'}).click();
+   await page.getByRole('button',{name:'Replace production credentials'}).waitFor();
+   await page.getByText('Approval: PENDING APPROVAL',{exact:true}).waitFor();
+   await page.getByRole('button',{name:'Approval history',exact:true}).click();
+   await page.getByRole('button',{name:'View decision',exact:true}).click();
+   await dialog.getByText('Request a0000000-0000-4000-8000-000000000031',{exact:true}).waitFor();
+   assert.equal(await dialog.getByRole('button',{name:'Authorize approval decision'}).count(),0);
+   assert.equal(await overflow(),false,'approval history overflow');
+   await dialog.getByRole('button',{name:'Close',exact:true}).last().click();
+   console.log('PASS',width,theme);
+  }catch(e){await page.screenshot({path:'collections-qa-screenshots/failure-'+width+'-'+theme+'.png'});console.log('Failure route:',new URL(page.url()).pathname);throw e;}
+  finally{await context.close();}
+ }
+ for(const width of [320,1440])for(const theme of ['light','dark']){
+  const context=await browser.newContext({viewport:{width,height:900},colorScheme:theme,serviceWorkers:'block'});
+  const adminToken=encode({alg:'HS256',typ:'JWT'})+'.'+encode({sub:'admin@example.test',role:'SUPER_ADMIN',userId:92,exp:Math.floor(Date.now()/1000)+3600})+'.mock';
+  await context.addInitScript(({token,theme})=>{sessionStorage.setItem('accessToken',token);sessionStorage.setItem('refreshToken','mock-refresh');sessionStorage.setItem('apartment:tab-only-auth','true');localStorage.setItem('theme',theme);},{token:adminToken,theme});
+  const page=await context.newPage();let reviewed=false,credentialReviewed=false;
+  const merchant={id:21,landlord_id:11,company_id:10,display_name:'Example merchant',business_name:'Example business',account_type:'TILL',receiving_number:'1234567',business_shortcode:null,store_number:'234567',head_office_number:null,environment:'MANUAL',ownership_round:1};
+  await context.route('**/*',async route=>{
+   const u=new URL(route.request().url());if(u.origin!==new URL(base).origin)return route.abort();
+   if(!u.pathname.startsWith('/api/'))return route.continue();
+   const p=u.pathname;
+   if(p==='/api/auth/me')return route.fulfill({json:{id:92,email:'admin@example.test',role:'SUPER_ADMIN',settlementOnly:false}});
+   if(p==='/api/users/me')return route.fulfill({json:{id:92,firstName:'Example',lastName:'Reviewer'}});
+   if(p==='/api/system-maintenance/status'||p==='/api/system-maintenance/me')return route.fulfill({json:{enabled:false}});
+   if(p==='/api/collections/merchants/oversight')return route.fulfill({json:[]});
+   if(p==='/api/collections/step-up/approvals')return route.fulfill({json:[{request_id:'a0000000-0000-4000-8000-000000000031',merchant_id:22,landlord_id:11,company_id:10,maker_user_id:91,ownership_round:1,credential_version:1,created_at:'2026-12-09T00:00:00Z',business_name:'Example verified business',account_type:'PAYBILL',receiving_number:'987654',approval_status:credentialReviewed?'APPROVED':'PENDING_APPROVAL',decision:credentialReviewed?'APPROVED':null,reason:credentialReviewed?'Independent configuration review':null,checker_user_id:credentialReviewed?92:null}]});
+   if(p==='/api/collections/step-up/22/begin'&&route.request().method()==='POST'){
+    assert.equal(route.request().postDataJSON().purpose,'CREDENTIAL_APPROVAL');return route.fulfill({json:{challengeId:'a0000000-0000-4000-8000-000000000032',method:'TOTP',optionsJson:null,expiresInSeconds:180}});
+   }
+   if(p==='/api/collections/step-up/22/credential-approval'&&route.request().method()==='POST'){
+    const body=route.request().postDataJSON();assert.equal(body.proof.challengeId,'a0000000-0000-4000-8000-000000000032');assert.equal(body.requestId,'a0000000-0000-4000-8000-000000000031');assert.equal(body.decision,'APPROVED');assert.ok(body.reason);credentialReviewed=true;return route.fulfill({json:{approvalStatus:'APPROVED',productionActivationEnabled:false}});
+   }
+   if(p==='/api/collections/ownership/queue')return route.fulfill({json:reviewed?[]:[merchant]});
+   if(p==='/api/collections/ownership/21')return route.fulfill({json:{ownershipStatus:reviewed?'VERIFIED':'UNDER_REVIEW',reviewRound:1,evidence:[{id:'a0000000-0000-4000-8000-000000000001',evidence_kind:'MERCHANT_CONFIRMATION',byte_size:100,created_at:'2026-12-09T00:00:00Z'}],reviews:[]}});
+   if(p==='/api/collections/step-up/21/begin'&&route.request().method()==='POST'){
+    const r=route.request().postDataJSON();assert.equal(r.purpose,'OWNERSHIP_DECISION');assert.equal(r.method,'TOTP');return route.fulfill({json:{challengeId:'a0000000-0000-4000-8000-000000000009',method:'TOTP',optionsJson:null,expiresInSeconds:180}});
+   }
+   if(p==='/api/collections/step-up/21/ownership-decision'&&route.request().method()==='POST'){
+    const body=route.request().postDataJSON();assert.equal(body.proof.challengeId,'a0000000-0000-4000-8000-000000000009');assert.equal(body.proof.totp,'123456');const r=body.decision;assert.equal(r.decision,'VERIFIED');assert.equal(r.reviewRound,1);assert.equal(r.merchantDetailsMatched,true);assert.equal(r.authorityConfirmed,true);assert.equal(r.independentConfirmation,true);assert.ok(r.reference);reviewed=true;
+    return route.fulfill({json:{ownershipStatus:'VERIFIED',merchantStatus:'PENDING_VERIFICATION',productionActivationEnabled:false}});
+   }
+   return route.fulfill({status:404,json:{message:'Mock endpoint not supplied'}});
+  });
+  try{
+   await page.goto(base+'/settings');await page.getByRole('tab',{name:'Payment Integrations'}).click({timeout:30000});
+   await page.getByRole('button',{name:'Review evidence'}).click();
+   const dialog=page.getByRole('dialog');
+   await dialog.getByLabel('Decision',{exact:true}).selectOption('VERIFIED');
+   await dialog.getByLabel('Review explanation').fill('Synthetic independent confirmation');
+   assert.equal(await dialog.getByRole('button',{name:'Authorize and record decision'}).isDisabled(),true);
+   await dialog.getByText('Business name and receiving number match independently confirmed records',{exact:true}).click();
+   await dialog.getByText('Landlord is authorized to use this account',{exact:true}).click();
+   await dialog.getByText('Independent confirmation obtained, not just uploaded evidence',{exact:true}).click();
+   await dialog.getByLabel('Non-secret confirmation reference').fill('TEST-CASE-123');
+   await dialog.getByLabel('Verification method').selectOption('TOTP');
+   await dialog.getByLabel('Current Harmony password').fill('synthetic-password');
+   await dialog.getByLabel('Authenticator code').fill('123456');
+   await page.screenshot({path:'collections-qa-screenshots/admin-review-'+width+'-'+theme+'.png'});
+   await dialog.getByRole('button',{name:'Authorize and record decision'}).click();await page.getByText('No pending ownership reviews on this page.',{exact:true}).waitFor();
+   assert.equal(reviewed,true);
+   await page.getByRole('button',{name:'Review request',exact:true}).click();
+   await dialog.getByLabel('Approval decision',{exact:true}).selectOption('APPROVED');
+   assert.equal(await dialog.getByRole('button',{name:'Authorize approval decision'}).isDisabled(),true);
+   await dialog.getByLabel('Decision reason').fill('Independent configuration review');
+   await dialog.getByLabel('Verification method').selectOption('TOTP');
+   await page.screenshot({path:'collections-qa-screenshots/checker-'+width+'-'+theme+'.png'});
+   await dialog.getByLabel('Current Harmony password').fill('synthetic-password');
+   await dialog.getByLabel('Authenticator code').fill('123456');
+   await dialog.getByRole('button',{name:'Authorize approval decision'}).click();
+   await page.getByRole('button',{name:'View decision',exact:true}).waitFor();
+   assert.equal(credentialReviewed,true);console.log('REVIEW PASS',width,theme);
+  }catch(e){await page.screenshot({path:'collections-qa-screenshots/admin-failure-'+width+'-'+theme+'.png'});throw e;}
+  finally{await context.close();}
+ }
+}finally{await browser.close();}

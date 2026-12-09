@@ -1,3 +1,4 @@
+import { MerchantRegistry, merchantRegistryEnabled } from '@/components/billing/MerchantRegistry';
 import { ViewModeToggle, useViewMode } from '@/components/ui/view-mode-toggle';
 import { useEffect, useState } from 'react';
 import { useFinancialSummary, formatFinancialAmount } from '@/hooks/useFinancialSummary';
@@ -243,6 +244,7 @@ export default function Billing() {
                   {canManageBilling && <SelectItem value="advances">Advance payments</SelectItem>}
                   <SelectItem value="payments">{t('billing.payments')}</SelectItem>
                   <SelectItem value="deposits">Deposits</SelectItem>
+                  {canManageBilling && merchantRegistryEnabled && <SelectItem value="mpesa-collections">M-Pesa Collections</SelectItem>}
                   {canManageBilling && <SelectItem value="payment-settings">Settings</SelectItem>}
                 </SelectContent>
               </Select>
@@ -256,6 +258,7 @@ export default function Billing() {
                 {canManageBilling && <TabsTrigger value="advances" className="shrink-0 px-2.5 py-2">Advance payments</TabsTrigger>}
                 <TabsTrigger value="payments" className="shrink-0 px-2.5 py-2">{t('billing.payments')}</TabsTrigger>
                 <TabsTrigger value="deposits" className="shrink-0 px-2.5 py-2">Deposits</TabsTrigger>
+                {canManageBilling && merchantRegistryEnabled && <TabsTrigger value="mpesa-collections" className="shrink-0 px-2.5 py-2">M-Pesa Collections</TabsTrigger>}
                 {canManageBilling && <TabsTrigger value="payment-settings" className="shrink-0 px-2.5 py-2"><Settings className="mr-1.5 h-4 w-4"/>Settings</TabsTrigger>}
               </TabsList>
             </div>
@@ -444,6 +447,9 @@ export default function Billing() {
           <TabsContent value="payment-settings" className="mt-4">
             <InvoicePaymentSettingsPanel/>
           </TabsContent>
+          {canManageBilling && merchantRegistryEnabled && <TabsContent value="mpesa-collections" className="mt-4 min-w-0 space-y-4">
+            <MerchantRegistry/>
+          </TabsContent>}
           <TabsContent value="payments" className="mt-4">
             {filteredPayments.length === 0 ? (
               <Card>
