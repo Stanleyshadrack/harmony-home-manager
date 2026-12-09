@@ -7,7 +7,7 @@ import {Label} from '@/components/ui/label';
 import {ShieldCheck,KeyRound} from 'lucide-react';
 export const merchantStepUpEnabled=process.env.NEXT_PUBLIC_COLLECTIONS_STEP_UP_ENABLED==='true';
 export type SensitiveProof={challengeId:string;response?:string;password?:string;totp?:string};
-export type SensitivePurpose='PRODUCTION_CREDENTIALS'|'OWNERSHIP_DECISION'|'CREDENTIAL_APPROVAL'|'MERCHANT_SUSPENSION'|'ACTIVATION_REQUEST'|'ACTIVATION_DECISION';
+export type SensitivePurpose='PRODUCTION_CREDENTIALS'|'OWNERSHIP_DECISION'|'CREDENTIAL_APPROVAL'|'MERCHANT_SUSPENSION'|'ACTIVATION_REQUEST'|'ACTIVATION_DECISION'|'ELIGIBILITY_SUBMISSION'|'ELIGIBILITY_DECISION';
 type Options={challengeId:string;method:'PASSKEY'|'TOTP';optionsJson:string|null;expiresInSeconds:number};
 export function MerchantStepUp({merchantId,purpose,disabled,onAuthorize,onBusy,label}:{merchantId:number;purpose:SensitivePurpose;disabled?:boolean;onAuthorize:(proof:SensitiveProof)=>Promise<void>;onBusy?:(busy:boolean)=>void;label:string}){
  const [method,setMethod]=useState<'PASSKEY'|'TOTP'>('PASSKEY'),[password,setPassword]=useState(''),[totp,setTotp]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
