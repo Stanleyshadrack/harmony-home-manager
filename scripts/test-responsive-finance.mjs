@@ -7,13 +7,13 @@ if(!['localhost','127.0.0.1'].includes(new URL(base).hostname))throw Error('Only
 const browser=await chromium.launch({headless:true});
 await mkdir('finance-qa-screenshots',{recursive:true});
 const base64=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
-const token=base64({alg:'none',typ:'JWT'})+'.'+base64({sub:'owner@example.test',userId:91,role:'LANDLORD',exp:Math.floor(Date.now()/1000)+7200})+'.test';
+const token=base64({alg:'HS256',typ:'JWT'})+'.'+base64({sub:'owner@example.test',userId:91,role:'LANDLORD',exp:Math.floor(Date.now()/1000)+7200})+'.test';
 const fixture={id:10,reference:'00000000-0000-4000-8000-000000000010',description:'QA water pump repair',expense_date:'2026-12-08',due_date:null,amount:'2000.00',approved_amount:'1800.00',approval_status:'PARTIALLY_APPROVED',classification:'OPERATING',property_name:'QA Property A',category_name:'Repairs and maintenance',supplier_name:'QA supplier'};
 const summary={total:1,submitted_amount:'2000.00',approved_amount:'1800.00',awaiting_review:0};
 try{
  for(const width of [320,360,390,768,1024,1366,1440,1920])for(const theme of ['light','dark']){
-  const context=await browser.newContext({viewport:{width,height:width<768?568:768},colorScheme:theme});
-  await context.addInitScript(({theme,token})=>{localStorage.setItem('theme',theme);sessionStorage.setItem('accessToken',token);sessionStorage.setItem('refreshToken','test-refresh');},{theme,token});
+  const context=await browser.newContext({viewport:{width,height:width<768?568:768},colorScheme:theme,serviceWorkers:'block'});
+  await context.addInitScript(({theme,token})=>{localStorage.setItem('theme',theme);sessionStorage.setItem('accessToken',token);sessionStorage.setItem('refreshToken','test-refresh');sessionStorage.setItem('apartment:tab-only-auth','true');},{theme,token});
   let created=0,planned=0;
   await context.route('**/*',async route=>{
    const u=new URL(route.request().url());
@@ -21,7 +21,8 @@ try{
    const p=u.pathname,m=route.request().method();
    if(!p.startsWith('/api/'))return route.continue();
    if(p==='/api/auth/me')return route.fulfill({json:{id:91,email:'owner@example.test',role:'LANDLORD',settlementOnly:false}});
-   if(p==='/api/system-maintenance/status')return route.fulfill({json:{enabled:false,message:'',enabledAt:null,updatedAt:null}});
+   if(p==='/api/users/me')return route.fulfill({json:{id:91,firstName:'Example',lastName:'Owner'}});
+   if(p==='/api/system-maintenance/status'||p==='/api/system-maintenance/me')return route.fulfill({json:{enabled:false,message:'',enabledAt:null,updatedAt:null}});
    if(p==='/api/subscriptions/features')return route.fulfill({json:{secureMessaging:false,financialReports:false,reminders:false}});
    if(p==='/api/expenses/scopes')return route.fulfill({json:[{landlord_id:1,company_name:'QA Company'}]});
    if(p==='/api/expenses/1/options')return route.fulfill({json:{properties:[{id:1,name:'QA Property A'},{id:2,name:'QA Property B'}],units:[{id:3,property_id:1,unit_number:'A3'}],categories:[{id:1,name:'Repairs and maintenance',active:true,evidence_required:false,system_default:true}],suppliers:[{id:1,name:'QA supplier',active:true}],electronicPaymentsEnabled:false}});
@@ -34,7 +35,10 @@ try{
   const page=await context.newPage();
   const fit=async()=>{const d=page.getByRole('dialog').first();const b=await d.boundingBox();assert.ok(b&&b.x>=-1&&b.y>=-1&&b.x+b.width<=width+1&&b.y+b.height<=page.viewportSize().height+1,'Dialog exceeds viewport');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'Page horizontal overflow');};
   const pick=async(label,query,option)=>{await page.getByRole('combobox',{name:label,exact:true}).click();const s=page.getByRole('combobox',{name:'Search '+label,exact:true});await s.fill(query);await page.getByRole('option',{name:option}).click();};
-  await page.goto(base+'/expenses');await page.getByRole('heading',{name:'Expense register'}).waitFor();
+  await page.goto(base+'/expenses');
+  try{await page.getByRole('heading',{name:'Expense register'}).waitFor();}
+  catch(error){console.error('Finance register navigation failed',{path:new URL(page.url()).pathname,screen:(await page.locator('body').innerText()).slice(0,1200)});throw error;}
+  assert.equal(new URL(page.url()).pathname,'/expenses');
   await page.getByRole('button',{name:'Record expense',exact:true}).click();
   await pick('Property','Property A','QA Property A');
   await pick('Category','Repairs','Repairs and maintenance');
