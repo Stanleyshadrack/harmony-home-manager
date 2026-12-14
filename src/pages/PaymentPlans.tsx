@@ -7,6 +7,7 @@ import {Label} from "@/components/ui/label";
 import {Pick,Shell,money,validAmount} from "@/pages/Expenses";
 import {apiRequest} from "@/api/https";
 import {FinanceBalances} from "@/components/finance/FinanceMetrics";
+import {OutgoingFunding} from "@/components/finance/OutgoingFunding";
 export const paymentPlansEnabled=process.env.NEXT_PUBLIC_FINANCE_EXPENSES_ENABLED==="true"&&process.env.NEXT_PUBLIC_FINANCE_PAYMENT_PLANS_ENABLED==="true";
 type Scope={landlord_id:number;company_name:string};
 type Expense={id:number;reference:string;description:string;approved_amount:string;approval_status:string;property_name:string};
@@ -35,6 +36,7 @@ export default function PaymentPlans(){
  {notice&&<p role="status" className="text-sm text-primary">{notice}</p>}
  <Pick id="payment-scope" label="Landlord company" items={scopes.map(s=>({id:s.landlord_id,name:s.company_name}))} value={scope} onChange={v=>{setScope(v);setPage(0);}}/>
  <FinanceBalances scope={scope} version={version}/>
+ <OutgoingFunding scope={scope} key={scope}/>
  {loading?<p role="status" className="text-sm">Loading payment plans…</p>:!scope?<p className="text-sm text-muted-foreground">Select an authorized landlord company.</p>:plans.length===0?<p className="rounded-xl border p-6 text-center text-sm text-muted-foreground">No payment drafts.</p>:plans.map(p=><div key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"><div className="min-w-0"><p className="break-words font-medium">{p.description}</p><p className="text-xs text-muted-foreground">{p.method.replaceAll("_"," ")} · {p.status}</p><p className="break-all text-xs text-muted-foreground">{p.reference}</p></div><div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{money(p.amount)}</span>{p.status==="DRAFT"&&<Button variant="outline" size="sm" onClick={()=>{setModalError("");setCancel(p);}}>Cancel draft</Button>}</div></div>)}
  {scope&&<div className="flex justify-end gap-3"><Button variant="outline" disabled={!page} onClick={()=>setPage(p=>p-1)}>Previous</Button><span className="self-center text-sm">Page {page+1}</span><Button variant="outline" disabled={(page+1)*25>=total} onClick={()=>setPage(p=>p+1)}>Next</Button></div>}
  </div>

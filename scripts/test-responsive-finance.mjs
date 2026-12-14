@@ -14,7 +14,7 @@ try{
  for(const width of [320,360,390,768,1024,1366,1440,1920])for(const theme of ['light','dark']){
   const context=await browser.newContext({viewport:{width,height:width<768?568:768},colorScheme:theme,serviceWorkers:'block'});
   await context.addInitScript(({theme,token})=>{localStorage.setItem('theme',theme);sessionStorage.setItem('accessToken',token);sessionStorage.setItem('refreshToken','test-refresh');sessionStorage.setItem('apartment:tab-only-auth','true');},{theme,token});
-  let created=0,planned=0;
+  let created=0,planned=0,funding=[];
   await context.route('**/*',async route=>{
    const u=new URL(route.request().url());
    if(u.origin!==new URL(base).origin)return route.abort();
@@ -25,6 +25,8 @@ try{
    if(p==='/api/system-maintenance/status'||p==='/api/system-maintenance/me')return route.fulfill({json:{enabled:false,message:'',enabledAt:null,updatedAt:null}});
    if(p==='/api/subscriptions/features')return route.fulfill({json:{secureMessaging:false,financialReports:false,reminders:false}});
    if(p==='/api/expenses/scopes')return route.fulfill({json:[{landlord_id:1,company_name:'QA Company'}]});
+   if(p==='/api/expenses/1/outgoing-readiness')return route.fulfill({json:{accounts:funding,executionEnabled:false,sandboxExecutionEnabled:false,blockers:['VERIFIED_FUNDING_ACCOUNT_REQUIRED']}});
+   if(p==='/api/expenses/1/funding-accounts'&&m==='POST'){const b=route.request().postDataJSON();assert.equal(b.shortcode,'123456');assert.equal(b.environment,'SANDBOX');assert.equal('consumerSecret' in b,false);funding=[{id:14,display_name:b.displayName,shortcode:b.shortcode,environment:b.environment,status:'UNVERIFIED'}];return route.fulfill({json:{id:14,status:'UNVERIFIED',executionEnabled:false}});}
    if(p==='/api/expenses/1/obligation-balances')return route.fulfill({json:{approved_obligations:'1800.00',planned_amount:'100.00',unplanned_amount:'1700.00',confirmed_paid_amount:null,confirmed_outstanding_amount:null,settlementTrackingEnabled:false}});
    if(p==='/api/expenses/1/operating-margin')return route.fulfill({json:{summary:{billed_revenue:'5000.00',approved_operating_expenses:'1800.00',approved_capital_expenses:'0.00',preliminary_margin:'3200.00',unapproved_expenses:0},properties:[],finalProfitAvailable:false}});
    if(p==='/api/expenses/1/options')return route.fulfill({json:{properties:[{id:1,name:'QA Property A'},{id:2,name:'QA Property B'}],units:[{id:3,property_id:1,unit_number:'A3'}],categories:[{id:1,name:'Repairs and maintenance',active:true,evidence_required:false,system_default:true}],suppliers:[{id:1,name:'QA supplier',active:true}],electronicPaymentsEnabled:false}});
@@ -57,6 +59,9 @@ try{
   await page.getByRole('button',{name:'Save draft',exact:true}).click();
   await page.getByText('Draft saved.',{exact:true}).waitFor();assert.equal(created,1);
   await page.goto(base+'/payment-centre');await page.getByRole('heading',{name:'Payment plans'}).waitFor();await page.getByText('KES 1,700.00',{exact:true}).waitFor();assert.equal(await page.getByText('Not tracked',{exact:true}).count(),2);
+  await page.getByRole('button',{name:'Register funding account',exact:true}).click();
+  await page.getByLabel('Account display name').fill('QA B2C account');await page.getByLabel('B2C shortcode').fill('123456');
+  await page.getByRole('button',{name:'Register account',exact:true}).click();await page.getByText('QA B2C account',{exact:true}).waitFor();assert.equal(funding.length,1);
   await page.getByRole('button',{name:'New payment draft'}).click();
   await pick('Approved expense','water pump','QA water pump repair QA Property A · KES 1,800.00');
   await pick('Proposed method','CASH','CASH');
