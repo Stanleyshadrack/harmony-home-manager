@@ -26,15 +26,15 @@ export function formatFinancialAmount(value: unknown): string {
   return number === null ? '—' : `KES ${number.toLocaleString('en-KE', {maximumFractionDigits: 2})}`;
 }
 
-export function useFinancialSummary() {
+export function useFinancialSummary(kind: 'reports' | 'billing' = 'reports') {
   const { user } = useAuth();
   const enabled = Boolean(user?.id && (user.role === 'landlord' || user.role === 'super_admin'));
   // Both screens share the same user-scoped, server-authoritative query.
   // Never reconstruct arrears from wallet totals; the server owns offset eligibility.
   const query = useQuery({
-    queryKey: ['financial-summary', user?.id, user?.role, 'month'],
+    queryKey: ['financial-summary', kind, user?.id, user?.role, 'month'],
     queryFn: () => apiRequest<null, FinancialSummary>({
-      path: '/api/reports/summary?period=month', method: 'GET',
+      path: kind === 'billing' ? '/api/billing/summary' : '/api/reports/summary?period=month', method: 'GET',
     }),
     enabled,
     staleTime: 0,

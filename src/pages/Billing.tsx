@@ -22,7 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Search, Droplets, FileText, Filter, Download, CheckCircle, Mail, Loader2, Edit, MoreHorizontal, CreditCard, Settings, LayoutDashboard, ArrowRight, AlertCircle } from 'lucide-react';
+import { Search, Droplets, FileText, Filter, Download, CheckCircle, Mail, Loader2, Edit, MoreHorizontal, CreditCard, Settings, LayoutDashboard, ArrowRight, AlertCircle, CalendarDays, Wallet, Banknote, Smartphone, ReceiptText, RefreshCw, Clock3, ArrowUpRight } from 'lucide-react';
 import { useBilling } from '@/hooks/useBilling';
 import { useAuth } from '@/contexts/AuthContext';
 import { BillingAutomationPanel } from '@/components/billing/BillingAutomationPanel';
@@ -64,7 +64,7 @@ export default function Billing() {
 
 
   const [activeTab, setActiveTab] = useState('overview');
-  const {summary: financialSummary, loading: financialLoading, refreshing, refresh, error: collectionError, missingFields} = useFinancialSummary();
+  const {summary: financialSummary, loading: financialLoading, refreshing, refresh, error: collectionError, missingFields} = useFinancialSummary('billing');
   const [checklistOpen, setChecklistOpen] = useState(false);
   useEffect(() => {
     if (canManageBilling && activeTab === 'overview') void refresh();
@@ -232,10 +232,20 @@ export default function Billing() {
           Billing data could not be loaded: {loadError}
         </div>}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="min-w-0">
-          <div className="flex min-w-0 flex-col gap-2 border-b pb-2 sm:flex-row sm:items-center">
-            <div className="min-w-0 flex-1 lg:hidden">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border bg-card p-4 sm:p-5">
+              <div className="min-w-0"><div className="flex items-center gap-2 text-xs font-medium text-muted-foreground"><CreditCard className="h-4 w-4"/> Collection workspace</div>
+                <h2 className="mt-1 text-xl font-semibold tracking-tight">Billing operations</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Manage invoices, tenant balances and confirmed collections in one place.</p>
+              </div>
+              {canManageBilling && <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+                <Button variant="outline" size="sm" disabled={refreshing} onClick={()=>void refresh()}><RefreshCw className={`mr-2 h-4 w-4 ${refreshing?'animate-spin':''}`}/>Refresh figures</Button>
+                <Button size="sm" onClick={()=>setActiveTab('monthly')}><CalendarDays className="mr-2 h-4 w-4"/>Run monthly billing</Button>
+              </div>}
+            </div>
+            <div className="min-w-0 md:hidden">
               <Select value={activeTab} onValueChange={setActiveTab}>
-                <SelectTrigger aria-label="Billing section" className="h-10 w-full"><SelectValue/></SelectTrigger>
+                <SelectTrigger aria-label="Billing section" className="h-11 w-full"><SelectValue/></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="overview">Overview</SelectItem>
                   {canManageBilling && <SelectItem value="monthly">Monthly billing</SelectItem>}
@@ -249,44 +259,42 @@ export default function Billing() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="hidden min-w-0 flex-1 overflow-x-auto lg:block">
-              <TabsList aria-label="Billing sections" className="inline-flex h-auto w-max justify-start gap-0.5 bg-transparent p-0">
-                <TabsTrigger value="overview" className="shrink-0 px-2.5 py-2">Overview</TabsTrigger>
-                {canManageBilling && <TabsTrigger value="monthly" className="shrink-0 px-2.5 py-2">Monthly billing</TabsTrigger>}
-                <TabsTrigger value="invoices" className="shrink-0 px-2.5 py-2">{t('billing.invoices')}</TabsTrigger>
-                <TabsTrigger value="statements" className="shrink-0 px-2.5 py-2">Statements</TabsTrigger>
-                {canManageBilling && <TabsTrigger value="advances" className="shrink-0 px-2.5 py-2">Advance payments</TabsTrigger>}
-                <TabsTrigger value="payments" className="shrink-0 px-2.5 py-2">{t('billing.payments')}</TabsTrigger>
-                <TabsTrigger value="deposits" className="shrink-0 px-2.5 py-2">Deposits</TabsTrigger>
-                {canManageBilling && merchantRegistryEnabled && <TabsTrigger value="mpesa-collections" className="shrink-0 px-2.5 py-2">M-Pesa Collections</TabsTrigger>}
-                {canManageBilling && <TabsTrigger value="payment-settings" className="shrink-0 px-2.5 py-2"><Settings className="mr-1.5 h-4 w-4"/>Settings</TabsTrigger>}
+            <div className="hidden min-w-0 md:block">
+              <TabsList aria-label="Billing sections" className="grid h-auto w-full grid-cols-3 gap-1.5 rounded-xl border bg-muted/30 p-2 xl:grid-cols-5">
+                {[
+                  {value:'overview',label:'Overview',icon:LayoutDashboard,visible:true},
+                  {value:'monthly',label:'Monthly billing',icon:CalendarDays,visible:canManageBilling},
+                  {value:'invoices',label:t('billing.invoices'),icon:FileText,visible:true},
+                  {value:'statements',label:'Statements',icon:ReceiptText,visible:true},
+                  {value:'advances',label:'Advance payments',icon:Wallet,visible:canManageBilling},
+                  {value:'payments',label:t('billing.payments'),icon:CreditCard,visible:true},
+                  {value:'deposits',label:'Deposits',icon:Banknote,visible:true},
+                  {value:'mpesa-collections',label:'M-Pesa Collections',icon:Smartphone,visible:canManageBilling&&merchantRegistryEnabled},
+                  {value:'payment-settings',label:'Settings',icon:Settings,visible:canManageBilling},
+                ].filter(item=>item.visible).map(({value,label,icon:Icon})=><TabsTrigger key={value} value={value} className="min-h-11 min-w-0 justify-start gap-2 whitespace-normal rounded-lg border border-transparent px-3 py-2 text-left text-xs leading-snug data-[state=active]:border-primary/30 data-[state=active]:bg-primary/10 data-[state=active]:text-primary sm:text-sm"><Icon className="h-4 w-4 shrink-0"/><span className="min-w-0 break-words">{label}</span></TabsTrigger>)}
               </TabsList>
             </div>
-            {canManageBilling && activeTab==='overview' && <Button size="sm" onClick={()=>setActiveTab('monthly')} className="shrink-0"><FileText className="mr-1.5 h-4 w-4"/>Run monthly billing</Button>}
           </div>
 
-          <TabsContent value="overview" className="mt-4 space-y-5">
+          <TabsContent value="overview" className="mt-5 space-y-6">
             {canManageBilling && <section className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div><h2 className="text-base font-semibold">Financial summary</h2>
-                  <p className="text-xs text-muted-foreground">Current balances across accessible properties; collections for this month.</p></div>
-                <Button variant="outline" size="sm" disabled={refreshing} onClick={() => void refresh()}>
-                  {refreshing ? 'Refreshing…' : 'Refresh figures'}
-                </Button>
+                  <p className="text-xs text-muted-foreground">Current receivables and confirmed monthly collections across your accessible properties.</p></div>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {[
-                  {label: 'Gross outstanding arrears', value: financialSummary?.outstanding, detail: 'Unpaid invoice balances before unused credit'},
-                  {label: 'Unallocated tenant credit', value: financialSummary?.unallocatedCredit, detail: 'Confirmed, unused credit'},
-                  {label: 'Net outstanding', value: financialSummary?.netOutstanding, detail: 'Eligible credit deduction: ' + formatFinancialAmount(financialSummary?.creditOffset)},
-                  {label: 'Collected this month', value: financialSummary?.collected, detail: 'Confirmed invoice payments and advances'},
-                ].map(item => <Card key={item.label} className={item.label === 'Net outstanding' ? 'border-primary/40' : undefined}><CardContent className="p-4">
-                  <p className="text-xs font-medium text-muted-foreground">{item.label}</p>
-                  <p className="mt-2 text-xl font-semibold tabular-nums">{financialLoading ? '…' : formatFinancialAmount(item.value)}</p>
+                  {icon: Clock3, label: 'Gross outstanding arrears', value: financialSummary?.outstanding, detail: 'Unpaid invoice balances before unused credit'},
+                  {icon: Wallet, label: 'Unallocated tenant credit', value: financialSummary?.unallocatedCredit, detail: 'Confirmed, unused credit'},
+                  {icon: ReceiptText, label: 'Net outstanding', value: financialSummary?.netOutstanding, detail: 'Eligible credit deduction: ' + formatFinancialAmount(financialSummary?.creditOffset)},
+                  {icon: ArrowUpRight, label: 'Collected this month', value: financialSummary?.collected, detail: 'Confirmed invoice payments and advances'},
+                ].map(item => <Card key={item.label} className={item.label === 'Net outstanding' ? 'border-primary/40' : undefined}><CardContent className="min-w-0 p-4">
+                  <div className="flex min-w-0 items-start justify-between gap-2"><p className="text-xs font-medium text-muted-foreground">{item.label}</p><div className="shrink-0 rounded-lg bg-muted p-2"><item.icon className="h-4 w-4 text-primary"/></div></div>
+                  <p className="mt-2 break-words text-xl font-semibold tabular-nums">{financialLoading ? '…' : formatFinancialAmount(item.value)}</p>
                   <p className="mt-1 text-xs text-muted-foreground">{item.detail}</p>
                 </CardContent></Card>)}
               </div>
-              {(collectionError || missingFields) && <p role="alert" className="rounded-md border p-3 text-sm text-muted-foreground">{collectionError || 'Some financial fields are unavailable. Update and restart the backend, then refresh figures. No missing amount is assumed to be zero.'}</p>}
+              {(collectionError || missingFields) && <p role="alert" className="rounded-md border p-3 text-sm text-muted-foreground"><span className="font-medium">Financial figures are unavailable.</span> {collectionError ? 'Refresh figures or contact support if the problem persists.' : 'Some amounts were not returned by the server. Missing amounts are not treated as zero.'}{collectionError&&<details className="mt-2 text-xs"><summary className="cursor-pointer">Technical details</summary><p className="mt-1 break-words">{collectionError}</p></details>}</p>}
             </section>}
             <section className="space-y-3">
               <h2 className="text-base font-semibold">Invoice statistics</h2>
@@ -295,8 +303,8 @@ export default function Billing() {
                   {label:'Unpaid invoices', value:unpaidInvoices.length, tab:'invoices'},
                   {label:'Pending invoices', value:pendingInvoiceCount, tab:'invoices'},
                   {label:'Invoice payments', value:payments.length, tab:'payments'},
-                ].map(item => <button type="button" key={item.label} className="text-left rounded-lg border bg-card p-4 hover:bg-muted/40 transition-colors" onClick={() => setActiveTab(item.tab)}>
-                  <p className="text-xs text-muted-foreground">{item.label}</p>
+                ].map(item => <button type="button" key={item.label} className="group relative min-w-0 rounded-xl border bg-card p-4 text-left transition-colors hover:bg-muted/40" onClick={() => setActiveTab(item.tab)}>
+                  <div className="flex items-start justify-between gap-2"><p className="text-xs text-muted-foreground">{item.label}</p><ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-primary"/></div>
                   <p className="mt-1 text-lg font-semibold tabular-nums">{isLoading ? '…' : loadError ? '—' : item.value}</p>
                 </button>)}
               </div>

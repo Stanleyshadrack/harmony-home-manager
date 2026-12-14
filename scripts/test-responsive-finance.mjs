@@ -25,6 +25,8 @@ try{
    if(p==='/api/system-maintenance/status'||p==='/api/system-maintenance/me')return route.fulfill({json:{enabled:false,message:'',enabledAt:null,updatedAt:null}});
    if(p==='/api/subscriptions/features')return route.fulfill({json:{secureMessaging:false,financialReports:false,reminders:false}});
    if(p==='/api/expenses/scopes')return route.fulfill({json:[{landlord_id:1,company_name:'QA Company'}]});
+   if(p==='/api/billing/summary')return route.fulfill({json:{outstanding:2000,unallocatedCredit:50,creditOffset:50,netOutstanding:1950,collected:100}});
+   if(p==='/api/billing/invoice/my'||p==='/api/units')return route.fulfill({json:[]});
    if(p==='/api/expenses/1/outgoing-readiness')return route.fulfill({json:{accounts:funding,executionEnabled:false,sandboxExecutionEnabled:false,blockers:['VERIFIED_FUNDING_ACCOUNT_REQUIRED']}});
    if(p==='/api/expenses/1/funding-accounts'&&m==='POST'){const b=route.request().postDataJSON();assert.equal(b.shortcode,'123456');assert.equal(b.environment,'SANDBOX');assert.equal('consumerSecret' in b,false);funding=[{id:14,display_name:b.displayName,shortcode:b.shortcode,environment:b.environment,status:'UNVERIFIED'}];return route.fulfill({json:{id:14,status:'UNVERIFIED',executionEnabled:false}});}
    if(p==='/api/expenses/1/obligation-balances')return route.fulfill({json:{approved_obligations:'1800.00',planned_amount:'100.00',unplanned_amount:'1700.00',confirmed_paid_amount:null,confirmed_outstanding_amount:null,settlementTrackingEnabled:false}});
@@ -39,6 +41,12 @@ try{
   const page=await context.newPage();
   const fit=async()=>{const d=page.getByRole('dialog').first();const b=await d.boundingBox();assert.ok(b&&b.x>=-1&&b.y>=-1&&b.x+b.width<=width+1&&b.y+b.height<=page.viewportSize().height+1,'Dialog exceeds viewport');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'Page horizontal overflow');};
   const pick=async(label,query,option)=>{await page.getByRole('combobox',{name:label,exact:true}).click();const s=page.getByRole('combobox',{name:'Search '+label,exact:true});await s.fill(query);await page.getByRole('option',{name:option}).click();};
+  await page.goto(base+'/billing');
+  await page.getByRole('heading',{name:'Billing operations'}).waitFor();
+  await page.getByText('KES 1,950',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'Billing page horizontal overflow');
+  if(width>=768){const tabs=page.getByRole('tablist',{name:'Billing sections'});assert.equal(await tabs.evaluate(el=>el.scrollWidth>el.clientWidth+1),false,'Billing navigation overflow');await page.getByRole('tab',{name:'Invoices',exact:true}).click();await page.getByRole('tab',{name:'Overview',exact:true}).click();}
+  if([390,1366].includes(width))await page.screenshot({path:'finance-qa-screenshots/billing-'+width+'-'+theme+'.png'});
   await page.goto(base+'/expenses');
   try{await page.getByRole('heading',{name:'Expense register'}).waitFor();}
   catch(error){console.error('Finance register navigation failed',{path:new URL(page.url()).pathname,screen:(await page.locator('body').innerText()).slice(0,1200)});throw error;}
