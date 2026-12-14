@@ -25,6 +25,8 @@ try{
    if(p==='/api/system-maintenance/status'||p==='/api/system-maintenance/me')return route.fulfill({json:{enabled:false,message:'',enabledAt:null,updatedAt:null}});
    if(p==='/api/subscriptions/features')return route.fulfill({json:{secureMessaging:false,financialReports:false,reminders:false}});
    if(p==='/api/expenses/scopes')return route.fulfill({json:[{landlord_id:1,company_name:'QA Company'}]});
+   if(p==='/api/expenses/1/obligation-balances')return route.fulfill({json:{approved_obligations:'1800.00',planned_amount:'100.00',unplanned_amount:'1700.00',confirmed_paid_amount:null,confirmed_outstanding_amount:null,settlementTrackingEnabled:false}});
+   if(p==='/api/expenses/1/operating-margin')return route.fulfill({json:{summary:{billed_revenue:'5000.00',approved_operating_expenses:'1800.00',approved_capital_expenses:'0.00',preliminary_margin:'3200.00',unapproved_expenses:0},properties:[],finalProfitAvailable:false}});
    if(p==='/api/expenses/1/options')return route.fulfill({json:{properties:[{id:1,name:'QA Property A'},{id:2,name:'QA Property B'}],units:[{id:3,property_id:1,unit_number:'A3'}],categories:[{id:1,name:'Repairs and maintenance',active:true,evidence_required:false,system_default:true}],suppliers:[{id:1,name:'QA supplier',active:true}],electronicPaymentsEnabled:false}});
    if(p==='/api/expenses/1'&&m==='GET')return route.fulfill({json:{items:[fixture],summary,page:0,size:25}});
    if(p==='/api/expenses/1'&&m==='POST'){created++;const b=route.request().postDataJSON();assert.equal(b.amount,'123.45');assert.equal(b.propertyId,1);assert.equal(b.categoryId,1);return route.fulfill({json:{id:11}});}
@@ -39,6 +41,7 @@ try{
   try{await page.getByRole('heading',{name:'Expense register'}).waitFor();}
   catch(error){console.error('Finance register navigation failed',{path:new URL(page.url()).pathname,screen:(await page.locator('body').innerText()).slice(0,1200)});throw error;}
   assert.equal(new URL(page.url()).pathname,'/expenses');
+  await page.getByText('KES 3,200.00',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Record expense',exact:true}).click();
   await pick('Property','Property A','QA Property A');
   await pick('Category','Repairs','Repairs and maintenance');
@@ -53,7 +56,7 @@ try{
   if([390,1366].includes(width))await page.screenshot({path:'finance-qa-screenshots/expense-step2-'+width+'-'+theme+'.png'});
   await page.getByRole('button',{name:'Save draft',exact:true}).click();
   await page.getByText('Draft saved.',{exact:true}).waitFor();assert.equal(created,1);
-  await page.goto(base+'/payment-centre');await page.getByRole('heading',{name:'Payment plans'}).waitFor();
+  await page.goto(base+'/payment-centre');await page.getByRole('heading',{name:'Payment plans'}).waitFor();await page.getByText('KES 1,700.00',{exact:true}).waitFor();assert.equal(await page.getByText('Not tracked',{exact:true}).count(),2);
   await page.getByRole('button',{name:'New payment draft'}).click();
   await pick('Approved expense','water pump','QA water pump repair QA Property A · KES 1,800.00');
   await pick('Proposed method','CASH','CASH');

@@ -11,6 +11,7 @@ import {Command,CommandInput,CommandList,CommandEmpty,CommandItem,CommandGroup} 
 import {Card,CardContent} from "@/components/ui/card";
 import {Check,ChevronDown,Receipt,Plus,Loader2,Paperclip} from "lucide-react";
 import {apiRequest} from "@/api/https";
+import {FinanceMargin} from "@/components/finance/FinanceMetrics";
 
 export const expensesEnabled=process.env.NEXT_PUBLIC_FINANCE_EXPENSES_ENABLED==="true";
 export type Choice={id:number;name:string;detail?:string};
@@ -62,10 +63,11 @@ export default function Expenses(){
  return <DashboardLayout title="Expenses" breadcrumbs={[{label:"Expenses"}]}>
  <div className="mx-auto min-w-0 max-w-7xl space-y-5">
  <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-semibold tracking-tight">Expense register</h1><p className="text-sm text-muted-foreground">Record property costs and review expense obligations.</p></div><Button disabled={!options||loading} onClick={start}><Plus className="mr-2 h-4 w-4"/>Record expense</Button></div>
- <p className="rounded-lg border p-3 text-sm text-muted-foreground">Expense approval does not transfer funds. Outgoing payments, payment balances and profitability reports are not enabled in this foundation release.</p>
+ <p className="rounded-lg border p-3 text-sm text-muted-foreground">Expense approval does not transfer funds. Outgoing execution and confirmed settlement balances are not enabled. The operating margin below is preliminary.</p>
  {error&&<div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/50 p-3 text-sm"><span>{error}</span><Button size="sm" variant="outline" onClick={()=>setVersion(v=>v+1)}>Retry</Button></div>}
  {notice&&<p role="status" className="text-sm text-primary">{notice}</p>}
  <div className="grid gap-3 sm:grid-cols-3"><Pick id="expense-scope" label="Landlord company" items={scopes.map(s=>({id:s.landlord_id,name:s.company_name}))} value={scope} onChange={v=>{setScope(v);setPage(0);}}/><div className="space-y-1.5"><Label htmlFor="from">From</Label><Input id="from" type="date" value={from} onChange={e=>{setFrom(e.target.value);setPage(0);}}/></div><div className="space-y-1.5"><Label htmlFor="to">To</Label><Input id="to" type="date" value={to} onChange={e=>{setTo(e.target.value);setPage(0);}}/></div></div>
+ <FinanceMargin scope={scope} from={from} to={to} version={version}/>
  {loading&&<p role="status" className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin"/>Loading expenses…</p>}
  {!loading&&!scope&&<p className="text-sm text-muted-foreground">{scopes.length?"Select your landlord company.":"No authorized landlord scope available."}</p>}
  {data&&<><div className="grid gap-3 sm:grid-cols-3">{[{label:"Submitted obligations",value:money(data.summary.submitted_amount)},{label:"Approved amount",value:money(data.summary.approved_amount)},{label:"Awaiting review",value:String(data.summary.awaiting_review)}].map(x=><Card key={x.label}><CardContent className="p-4"><p className="text-sm text-muted-foreground">{x.label}</p><p className="mt-1 break-words text-xl font-semibold tabular-nums">{x.value}</p></CardContent></Card>)}</div>
