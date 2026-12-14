@@ -13,7 +13,7 @@ try{
   const context=await browser.newContext({viewport:{width,height:width<768?720:900},colorScheme:theme,serviceWorkers:'block'});
   await context.addInitScript(({token,theme})=>{sessionStorage.setItem('accessToken',token);sessionStorage.setItem('refreshToken','mock-refresh');sessionStorage.setItem('apartment:tab-only-auth','true');localStorage.setItem('theme',theme);},{token,theme});
   const page=await context.newPage();
-  const properties=[{id:11,name:'Heights',merchant_id:null,reserved_by_other_scope:false},{id:12,name:'LCM Apartments',merchant_id:null,reserved_by_other_scope:false},{id:13,name:'Example Property',merchant_id:null,reserved_by_other_scope:false}];
+  const properties=[{id:11,name:'Heights',merchant_id:99,reserved_by_other_scope:false,registered_count:1,default_account_name:'Existing synthetic default'},{id:12,name:'LCM Apartments',merchant_id:null,reserved_by_other_scope:false},{id:13,name:'Example Property',merchant_id:null,reserved_by_other_scope:false}];
   const accounts=[{id:22,displayName:'Synthetic production merchant',businessName:'Example verified business',accountType:'PAYBILL',receivingNumber:'987654',businessShortcode:'987654',storeNumber:null,headOfficeNumber:null,integrationMode:'DARAJA',environment:'PRODUCTION',referenceStrategy:'TENANT',status:'PENDING_VERIFICATION',credentialsConfigured:false,propertyIds:[13],ownershipStatus:'VERIFIED'}], evidence=[];
   await context.route('**/*',async route=>{
    const url=new URL(route.request().url());if(url.origin!==new URL(base).origin)return route.abort();
@@ -61,7 +61,7 @@ try{
    await dialog.getByLabel('Customer-facing Till number').fill('1234567');
    await dialog.getByLabel('Store number (optional)').fill('234567');
    await dialog.getByRole('button',{name:'Continue'}).click();
-   await dialog.getByLabel('Search properties').fill('Heights');await dialog.getByRole('checkbox',{name:'Heights'}).check();
+   await dialog.getByLabel('Search properties').fill('Heights');await dialog.getByText('1 registered account(s) · Default: Existing synthetic default',{exact:true}).waitFor();await dialog.getByRole('checkbox',{name:'Heights'}).check();
    await dialog.getByLabel('Search properties').fill('LCM');await dialog.getByRole('checkbox',{name:'LCM Apartments'}).check();
    await dialog.getByRole('button',{name:'Continue'}).click();
    const overflow=()=>page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);
@@ -123,6 +123,7 @@ try{
    ]});
    if(/^\/api\/collections\/step-up\/\d+\/application-progress$/.test(p))return route.fulfill({json:{oauthVerified:false,eligibilityCurrent:false,productionActivationEnabled:false}});
    if(p==='/api/collections/step-up/approvals')return route.fulfill({json:[{request_id:'a0000000-0000-4000-8000-000000000031',merchant_id:22,landlord_id:11,company_id:10,maker_user_id:91,ownership_round:1,credential_version:1,created_at:'2026-12-09T00:00:00Z',business_name:'Example verified business',account_type:'PAYBILL',receiving_number:'987654',approval_status:credentialReviewed?'APPROVED':'PENDING_APPROVAL',decision:credentialReviewed?'APPROVED':null,reason:credentialReviewed?'Independent configuration review':null,checker_user_id:credentialReviewed?92:null}]});
+   if(p==='/api/collections/step-up/22/default-routes')return route.fulfill({json:{properties:[{id:13,name:'Example Property',default_merchant_id:null,default_account_name:null,selectable:false,selected:false,payment_enabled:false,pending_change:false}],requests:[]}});
    if(p==='/api/collections/step-up/22/lifecycle')return route.fulfill({json:{recoveryReady:credentialReviewed&&!recovered,readiness:{status:recovered?'PENDING_VERIFICATION':'SUSPENDED',ownership_verified:true,current_credentials_approved:credentialReviewed,property_scope_valid:true,emergency_review_clear:true,provider_eligibility_verified:false,production_activation_enabled:false},history:[{id:1,actor_user_id:92,previous_status:'PENDING_VERIFICATION',next_status:'SUSPENDED',reason:'Synthetic suspension review',created_at:'2026-12-09T00:00:00Z'}],requests:recovered?[]:[{request_id:'a0000000-0000-4000-8000-000000000041',maker_user_id:91,reason:'Recovery requested',approval_status:'APPROVED',created_at:'2026-12-09T00:00:00Z'}]}});
    if(p==='/api/collections/step-up/22/production-oauth-status')return route.fulfill({json:{probeEnabled:true,canTest:false,outcome:'NOT_TESTED',oauthVerified:false}});
    if(p==='/api/collections/step-up/22/eligibility')return route.fulfill({json:{eligibilityEvidenceCurrent:false,productionActivationEnabled:false,history:[]}});
@@ -174,7 +175,7 @@ try{
    await dialog.getByRole('button',{name:'Authorize approval decision'}).click();
    await page.getByRole('button',{name:'View decision',exact:true}).waitFor();
    assert.equal(credentialReviewed,true);
-   await dialog.getByRole('button',{name:'Close',exact:true}).last().click();
+   await dialog.waitFor({state:'hidden'});
    await page.getByRole('button',{name:'Continue verification',exact:true}).click();
    await dialog.getByRole('heading',{name:'Return merchant to verification'}).waitFor();
    assert.equal(await dialog.getByRole('button',{name:'Verify Safaricom connection',exact:true}).count(),0);
