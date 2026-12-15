@@ -185,20 +185,31 @@ export default function TenantPortal() {
         if (data.amount > invoice.balance)
           throw new Error('Amount must not exceed the outstanding invoice balance.');
         invoiceId = invoice.id;
-        const params = new URLSearchParams({
-          invoiceId: String(invoice.id),
-          phone: data.phoneNumber.trim(),
-          amount: String(data.amount),
-        });
-        response = await apiRequest<null, {checkoutRequestId:string;status:string;message?:string}>({
-          path: `/api/billing/pay/mpesa?${params.toString()}`, method: 'POST',
-        });
+        const requestId=crypto.randomUUID();
+        try {
+          response = await apiRequest<object, {checkoutRequestId:string;status:string;message?:string}>({
+            path: '/api/billing/pay/mpesa', method: 'POST', retry:false, timeout:40000,
+            body:{invoiceId:invoice.id,phone:data.phoneNumber.trim(),amount:data.amount,requestId},
+          });
+        } catch(error) {
+          // A timed-out POST might have been accepted. Look up the existing attempt, never resend.
+          const current=await apiRequest<null,{trackingId?:string}>({path:'/api/billing/invoice/'+invoice.id+'/mpesa-availability',method:'GET',retry:false}).catch(()=>null);
+          if(!current?.trackingId){
+            setPaymentNotice('Payment outcome could not be checked. Refresh payment availability and check your M-Pesa messages before requesting another payment.');
+            throw error;
+          }
+          response={checkoutRequestId:current.trackingId,status:'review',message:'Your existing payment is being checked. Do not submit another payment.'};
+        }
       }
       if (!response.checkoutRequestId) throw new Error('The payment provider did not return a tracking ID.');
+      if(response.status==='failed'){
+        setPaymentNotice(response.message||'Payment was not completed. Check your M-Pesa messages before retrying.');
+        toast({title:'Payment not completed',variant:'destructive'});return;
+      }
       setPendingCheckout({id: response.checkoutRequestId, invoiceId});
       setPaymentNotice(response.message || 'Payment request submitted. Check your phone and approve the M-Pesa prompt. Payment is not yet confirmed.');
       toast({
-        title: 'M-Pesa confirmation requested',
+        title: response.status==='review'?'Payment under review':'M-Pesa payment request',
         description: response.message || 'Check your phone. We will check the payment outcome; do not pay again while confirmation is pending.',
       });
     } catch (error) {
@@ -221,7 +232,7 @@ export default function TenantPortal() {
     const timer = window.setInterval(() => {
       if (stopped) return;
       attempts += 1;
-      void apiRequest<null, {status: string; method: string; amount?: number}>({
+      void apiRequest<null, {status: string; method: string; amount?: number; message?:string}>({
         path: pendingCheckout.invoiceId == null
           ? `/api/billing/pay/advance/status/${encodeURIComponent(pendingCheckout.id)}`
           : `/api/billing/payment/status/${encodeURIComponent(pendingCheckout.id)}`,
@@ -240,6 +251,8 @@ export default function TenantPortal() {
           toast({title: 'Payment confirmed', description: pendingCheckout.invoiceId == null
             ? 'Your account credit is ready for future charges.'
             : 'Your invoice payment has been recorded.'});
+        } else if(result.status==='review'){
+          setPaymentNotice(result.message||'Payment outcome is unresolved. Do not submit another payment.');
         } else if (result.status === 'failed') {
           stopped = true;
           window.clearInterval(timer);
@@ -255,7 +268,7 @@ export default function TenantPortal() {
       if (attempts >= 24) {
         stopped = true;
         window.clearInterval(timer);
-        setPaymentNotice('Confirmation is taking longer than expected. Refresh invoices or check your M-Pesa transaction history before retrying.');
+        setPaymentNotice('Confirmation is taking longer than expected. Check the existing payment status from your invoice before attempting another payment.');
         setPendingCheckout(null);
       }
     }, 5000);
@@ -685,6 +698,7 @@ export default function TenantPortal() {
                     eligibleProperties={creditQuery.data?.eligibleProperties ?? []}
                     selectedInvoiceId={selectedPayInvoiceId}
                     onSubmit={handlePayment}
+                    onResumePayment={(id,invoiceId)=>{setPendingCheckout({id,invoiceId});setPaymentNotice('Checking your existing payment. Do not submit another payment.');}}
                     isLoading={isLoading || invoicesLoading || !!pendingCheckout}
                   />
                 </CardContent>

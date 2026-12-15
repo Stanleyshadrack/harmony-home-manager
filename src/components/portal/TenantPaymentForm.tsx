@@ -25,11 +25,12 @@ const schema = z.object({
 });
 type PaymentFormData = z.infer<typeof schema>;
 
-export function TenantPaymentForm({ invoices, onSubmit, isLoading, selectedInvoiceId, eligibleProperties = [] }: {
+export function TenantPaymentForm({ invoices, onSubmit, isLoading, selectedInvoiceId, onResumePayment, eligibleProperties = [] }: {
   invoices: Invoice[];
   onSubmit: (data: PaymentFormData) => void | Promise<void>;
   isLoading?: boolean;
   selectedInvoiceId?: number | null;
+  onResumePayment?: (trackingId:string,invoiceId:number)=>void;
   eligibleProperties?: {id:number;name:string}[];
 }) {
   const unpaid = invoices.filter(i => i.status !== 'paid' && i.status !== 'cancelled' && i.balance > 0);
@@ -52,7 +53,7 @@ export function TenantPaymentForm({ invoices, onSubmit, isLoading, selectedInvoi
   const submitLock = useRef(false);
   const availability = useQuery({
     queryKey: ['tenant-invoice-mpesa-availability',user?.id,chosen?.id],
-    queryFn: () => apiRequest<never,{available:boolean;reason?:string}>({
+    queryFn: () => apiRequest<never,{available:boolean;reason?:string;trackingId?:string;attemptStatus?:string}>({
       path: '/api/billing/invoice/'+chosen!.id+'/mpesa-availability', method:'GET', retry:false,
     }),
     enabled: !isAdvance && !!chosen && !!user?.id,
@@ -133,8 +134,9 @@ export function TenantPaymentForm({ invoices, onSubmit, isLoading, selectedInvoi
         </CardContent>
       </Card>}
       {!isAdvance && chosen && !invoiceAvailable && <div className="space-y-2 rounded-lg border border-amber-500/30 bg-muted/30 p-3 text-sm" role="status">
-        <p className="font-medium">{availability.isFetching?'Checking M-Pesa availability…':'M-Pesa temporarily unavailable'}</p>
-        {!availability.isFetching&&<p className="text-muted-foreground">{availability.data?.reason==='INVOICE_NOT_PAYABLE'?'This invoice is no longer payable. Refresh your invoices.':'Your property does not currently have an available M-Pesa payment route. Contact your landlord for approved payment options.'}</p>}
+        <p className="font-medium">{availability.isFetching?'Checking M-Pesa availability…':availability.data?.trackingId?'Payment already awaiting confirmation':'M-Pesa temporarily unavailable'}</p>
+        {!availability.isFetching&&<p className="text-muted-foreground">{availability.data?.trackingId?'An existing payment must be reconciled before another request can be sent.':availability.data?.reason==='INVOICE_NOT_PAYABLE'?'This invoice is no longer payable. Refresh your invoices.':'Your property does not currently have an available M-Pesa payment route. Contact your landlord for approved payment options.'}</p>}
+        {availability.data?.trackingId&&onResumePayment&&<Button type="button" size="sm" disabled={isLoading} onClick={()=>onResumePayment(availability.data!.trackingId!,chosen.id)}>Check existing payment</Button>}
         <Button type="button" size="sm" variant="outline" disabled={availability.isFetching||isLoading} onClick={()=>void availability.refetch()}>Refresh payment availability</Button>
       </div>}
       <FormField control={form.control} name="amount" render={({field}) => (
