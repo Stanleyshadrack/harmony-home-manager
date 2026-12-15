@@ -14,7 +14,7 @@ try{
   await context.addInitScript(({token,theme})=>{sessionStorage.setItem('accessToken',token);sessionStorage.setItem('refreshToken','mock-refresh');sessionStorage.setItem('apartment:tab-only-auth','true');localStorage.setItem('theme',theme);},{token,theme});
   const page=await context.newPage();
   const properties=[{id:11,name:'Heights',merchant_id:99,reserved_by_other_scope:false,registered_count:1,default_account_name:'Existing synthetic default'},{id:12,name:'LCM Apartments',merchant_id:null,reserved_by_other_scope:false},{id:13,name:'Example Property',merchant_id:null,reserved_by_other_scope:false}];
-  const accounts=[{id:22,displayName:'Synthetic production merchant',businessName:'Example verified business',accountType:'PAYBILL',receivingNumber:'987654',businessShortcode:'987654',storeNumber:null,headOfficeNumber:null,integrationMode:'DARAJA',environment:'PRODUCTION',referenceStrategy:'TENANT',status:'PENDING_VERIFICATION',credentialsConfigured:false,propertyIds:[13],ownershipStatus:'VERIFIED'}], evidence=[];
+  const accounts=[{id:22,displayName:'Synthetic production merchant',businessName:'Example verified business',accountType:'PAYBILL',receivingNumber:'987654',businessShortcode:'987654',storeNumber:null,headOfficeNumber:null,integrationMode:'DARAJA',environment:'PRODUCTION',referenceStrategy:'TENANT',status:'PENDING_VERIFICATION',credentialsConfigured:false,propertyIds:[13],ownershipStatus:'VERIFIED'}], evidence=[];let pendingAmendment;
   await context.route('**/*',async route=>{
    const url=new URL(route.request().url());if(url.origin!==new URL(base).origin)return route.abort();
    const p=url.pathname;
@@ -31,12 +31,22 @@ try{
    }
    if(p==='/api/collections/step-up/approvals')return route.fulfill({json:[{request_id:'a0000000-0000-4000-8000-000000000031',merchant_id:22,landlord_id:11,company_id:10,maker_user_id:91,ownership_round:1,credential_version:1,created_at:'2026-12-09T00:00:00Z',business_name:'Example verified business',account_type:'PAYBILL',receiving_number:'987654',approval_status:'PENDING_APPROVAL'}]});
    if(p==='/api/collections/step-up/22/begin'&&route.request().method()==='POST'){
-    const body=route.request().postDataJSON();assert.equal(body.purpose,'PRODUCTION_CREDENTIALS');assert.equal(body.method,'TOTP');
+    const body=route.request().postDataJSON();
+    if(body.purpose==='APPLICATION_AMENDMENT'){
+     assert.equal(body.method,'TOTP');assert.equal(body.proposedDetails.displayName,'Corrected merchant label');assert.equal(body.proposedDetails.businessName,'Corrected business name');assert.equal(body.proposedDetails.receivingNumber,'987655');assert.equal(body.proposedDetails.businessShortcode,'987655');assert.equal(body.proposedDetails.manualAccountReference,'ABC123');assert.deepEqual(body.proposedDetails.propertyIds,[12]);
+     pendingAmendment=body.proposedDetails;
+     return route.fulfill({json:{challengeId:'a0000000-0000-4000-8000-000000000023',method:'TOTP',optionsJson:null,expiresInSeconds:180}});
+    }
+    assert.equal(body.purpose,'PRODUCTION_CREDENTIALS');assert.equal(body.method,'TOTP');
     assert.equal('credentials' in body,false);return route.fulfill({json:{challengeId:'a0000000-0000-4000-8000-000000000022',method:'TOTP',optionsJson:null,expiresInSeconds:180}});
    }
    if(p==='/api/collections/step-up/22/production-credentials'&&route.request().method()==='POST'){
     const body=route.request().postDataJSON();assert.equal(body.proof.challengeId,'a0000000-0000-4000-8000-000000000022');assert.equal(body.proof.totp,'123456');assert.equal(body.credentials.consumerSecret,'synthetic-secret');
     const m=accounts.find(m=>m.id===22);m.credentialsConfigured=true;m.credentialApprovalStatus='PENDING_APPROVAL';return route.fulfill({json:m});
+   }
+   if(p==='/api/collections/step-up/22/application-amendment'&&route.request().method()==='POST'){
+    const body=route.request().postDataJSON();assert.equal(body.proof.challengeId,'a0000000-0000-4000-8000-000000000023');assert.equal(body.proof.totp,'123456');assert.deepEqual(body.details,pendingAmendment);assert.equal(body.declarationAccepted,true);
+    const m=accounts.find(m=>m.id===22);Object.assign(m,body.details,{ownershipStatus:'UNDER_REVIEW',credentialApprovalStatus:'STAGED_PENDING_OWNERSHIP'});return route.fulfill({json:m});
    }
    if(p==='/api/collections/ownership/21')return route.fulfill({json:{ownershipStatus:accounts.find(m=>m.id===21)?.ownershipStatus??'NOT_SUBMITTED',reviewRound:accounts.find(m=>m.id===21)?.status==='PENDING_VERIFICATION'?1:0,evidence,reviews:[]}});
    if(p==='/api/collections/ownership/21/evidence'&&route.request().method()==='POST'){
@@ -99,6 +109,27 @@ try{
    assert.equal(await dialog.getByRole('button',{name:'Authorize approval decision'}).count(),0);
    assert.equal(await overflow(),false,'approval history overflow');
    await dialog.getByRole('button',{name:'Close',exact:true}).last().click();
+   await page.getByRole('button',{name:'Edit merchant details',exact:true}).click();
+   await dialog.getByLabel('Display name',{exact:true}).fill('Corrected merchant label');
+   await dialog.getByLabel('Registered business name').fill('Corrected business name');
+   await dialog.getByLabel('Paybill receiving number').fill('987655');
+   await dialog.getByLabel('Approved business shortcode').fill('987655');
+   await dialog.getByLabel('Proposed reference strategy').selectOption('MANUAL');
+   await dialog.getByLabel('Manual account reference').fill('ABC123');
+   await dialog.getByLabel('Description (optional)').fill('Corrected description');
+   await dialog.getByRole('button',{name:'Continue'}).click();
+   await dialog.getByRole('checkbox',{name:'Example Property'}).uncheck();
+   await dialog.getByRole('checkbox',{name:'LCM Apartments'}).check();
+   await dialog.getByRole('button',{name:'Continue'}).click();
+   await dialog.getByText('After: Corrected business name',{exact:true}).waitFor();
+   await dialog.getByRole('checkbox',{name:/I confirm all corrected details/}).check();
+   await dialog.getByLabel('Verification method').selectOption('TOTP');
+   await dialog.getByLabel('Current Harmony password').fill('synthetic-password');
+   await dialog.getByLabel('Authenticator code').fill('123456');
+   await dialog.getByRole('button',{name:'Authorize and resubmit for approval'}).click();
+   await page.getByText('Corrected merchant label',{exact:true}).waitFor();
+   await page.getByText('Paybill 987655',{exact:true}).waitFor();
+   assert.equal(await overflow(),false,'full amendment page overflow');
    console.log('PASS',width,theme);
   }catch(e){await page.screenshot({path:'collections-qa-screenshots/failure-'+width+'-'+theme+'.png'});console.log('Failure route:',new URL(page.url()).pathname);throw e;}
   finally{await context.close();}
