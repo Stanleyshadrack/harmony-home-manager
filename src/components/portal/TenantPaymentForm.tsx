@@ -53,12 +53,14 @@ export function TenantPaymentForm({ invoices, onSubmit, isLoading, selectedInvoi
   const submitLock = useRef(false);
   const availability = useQuery({
     queryKey: ['tenant-invoice-mpesa-availability',user?.id,chosen?.id],
-    queryFn: () => apiRequest<never,{available:boolean;reason?:string;trackingId?:string;attemptStatus?:string}>({
+    queryFn: () => apiRequest<never,{available:boolean;reason?:string;trackingId?:string;attemptStatus?:string;pilotAmount?:number}>({
       path: '/api/billing/invoice/'+chosen!.id+'/mpesa-availability', method:'GET', retry:false,
     }),
     enabled: !isAdvance && !!chosen && !!user?.id,
     retry:false, staleTime:0, refetchOnMount:'always', refetchOnWindowFocus:true,
   });
+  const pilotAmount=availability.data?.pilotAmount;
+  useEffect(()=>{if(typeof pilotAmount==='number'&&pilotAmount>0)form.setValue('amount',pilotAmount,{shouldValidate:true});},[pilotAmount,chosen?.id,form]);
   const invoiceAvailable = !isAdvance && !!chosen && availability.isSuccess &&
     !availability.isFetching && availability.data?.available === true;
   const submitSafely = async (data:PaymentFormData) => {
@@ -67,7 +69,7 @@ export function TenantPaymentForm({ invoices, onSubmit, isLoading, selectedInvoi
     try {
       if(data.invoiceId !== 'advance'){
         const result=await availability.refetch();
-        if(!result.isSuccess || result.data?.available !== true) return;
+        if(!result.isSuccess || result.data?.available !== true || (result.data.pilotAmount!==undefined && data.amount!==result.data.pilotAmount)) return;
       }
       await onSubmit(data);
     } finally {submitLock.current=false;}
@@ -139,9 +141,10 @@ export function TenantPaymentForm({ invoices, onSubmit, isLoading, selectedInvoi
         {availability.data?.trackingId&&onResumePayment&&<Button type="button" size="sm" disabled={isLoading} onClick={()=>onResumePayment(availability.data!.trackingId!,chosen.id)}>Check existing payment</Button>}
         <Button type="button" size="sm" variant="outline" disabled={availability.isFetching||isLoading} onClick={()=>void availability.refetch()}>Refresh payment availability</Button>
       </div>}
+      {invoiceAvailable&&pilotAmount!==undefined&&<div className="rounded-lg border p-3 text-sm"><p className="font-semibold">Authorized live payment pilot</p><p className="text-muted-foreground">This is a real M-Pesa payment of {money(pilotAmount)} toward this invoice. Continue only if you consent to this charge. The permit allows one attempt.</p></div>}
       <FormField control={form.control} name="amount" render={({field}) => (
         <FormItem><FormLabel>Amount (KES)</FormLabel>
-          <FormControl><Input type="number" min="1" step="1" max={chosen?.balance}
+          <FormControl><Input type="number" min="1" step="1" max={chosen?.balance} readOnly={pilotAmount!==undefined&&!isAdvance}
             value={field.value} onChange={e => field.onChange(Number(e.target.value))}/></FormControl>
           <FormMessage/>
         </FormItem>
@@ -155,6 +158,7 @@ export function TenantPaymentForm({ invoices, onSubmit, isLoading, selectedInvoi
       <Button type="submit" className="w-full" disabled={isLoading ||
           (isAdvance && eligibleProperties.length > 1 && !form.watch('propertyId')) ||
           (!isAdvance && !invoiceAvailable) ||
+          (pilotAmount!==undefined&&!isAdvance&&form.watch('amount')!==pilotAmount) ||
           !Number.isInteger(form.watch('amount')) || form.watch('amount') <= 0 ||
           (!isAdvance && form.watch('amount') > (chosen?.balance ?? 0))}>
         {isLoading ? 'Sending STK request…' : `Request M-Pesa payment · ${money(form.watch('amount') || 0)}`}
