@@ -28,7 +28,7 @@ export function ProductionApplicationDialog({target,initialEvidence,onClose,onCh
   setSecrets({consumerKey:'',consumerSecret:'',passkey:''});setFiles({});onChanged();toast.success('Application submitted',{description:'Credentials are encrypted and awaiting independent review. No payment was initiated.'});onClose();
  };
  return <Dialog open onOpenChange={v=>{if(!v)close();}}><DialogContent className="flex max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-xl min-h-0 flex-col gap-0 overflow-hidden p-0" onEscapeKeyDown={e=>{if(busy)e.preventDefault();}} onInteractOutside={e=>{if(busy)e.preventDefault();}}>
- <DialogHeader className="border-b p-4 pr-12"><DialogTitle>Authorize & submit application</DialogTitle><DialogDescription>{target.displayName} · {target.accountType} {target.receivingNumber}</DialogDescription></DialogHeader>
+ <DialogHeader className="border-b p-4 pr-12"><DialogTitle>Evidence, credentials & authorization</DialogTitle><DialogDescription>{target.displayName} · {target.accountType} {target.receivingNumber} · Final application step</DialogDescription></DialogHeader>
  <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
  <div className="rounded-lg border p-3 text-sm"><p className="font-medium">{target.businessName}</p><p>Production shortcode: {target.businessShortcode}</p><p className="text-muted-foreground">Credentials are encrypted on final submission. Independent ownership and configuration review is required before the provider connection can be tested.</p></div>
  {q.isError&&<p role="alert" className="text-sm text-destructive">Unable to check existing evidence. Refresh before submitting.</p>}
