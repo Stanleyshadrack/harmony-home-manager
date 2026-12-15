@@ -23,6 +23,11 @@ try{
    if(p==='/api/users/me')return route.fulfill({json:{id:91,firstName:'Example',lastName:'Owner'}});
    if(p==='/api/system-maintenance/status'||p==='/api/system-maintenance/me')return route.fulfill({json:{enabled:false,message:'',enabledAt:null,updatedAt:null}});
    if(p==='/api/subscriptions/features')return route.fulfill({json:{secureMessaging:false,reminders:false,financialReports:false}});
+   if(/^\/api\/collections\/step-up\/\d+\/application-progress$/.test(p)){
+    const id=Number(p.split('/')[4]);const m=accounts.find(m=>m.id===id);
+    if(!m)return route.fulfill({status:404,json:{}});
+    return route.fulfill({json:{status:m.status,ownershipStatus:m.ownershipStatus??'NOT_SUBMITTED',ownershipVerified:m.ownershipStatus==='VERIFIED',credentialApproved:false,propertyScopeValid:true,oauthOutcome:'NOT_TESTED',oauthVerified:false,eligibilityCurrent:false,productionActivationEnabled:false,emergencyReviewClear:true,amendmentAllowed:m.environment==='PRODUCTION'&&m.status==='PENDING_VERIFICATION'&&(m.ownershipStatus==='UNDER_REVIEW'||m.credentialApprovalStatus==='PENDING_APPROVAL'),activationApprovalStatus:'NOT_REQUESTED',providerEvidenceStatus:'NOT_SUBMITTED',selectedDestinationCount:0,enabledDestinationCount:0,pendingDestinationCount:0,selectableDestinationCount:0}});
+   }
    if(p==='/api/collections/merchants/options')return route.fulfill({json:{properties,productionActivationEnabled:false,productionCredentialSubmissionEnabled:true}});
    if(p==='/api/collections/merchants'&&route.request().method()==='GET')return route.fulfill({json:{content:accounts,totalElements:accounts.length}});
    if(p==='/api/collections/merchants'&&route.request().method()==='POST'){
@@ -104,6 +109,11 @@ try{
    assert.equal(await overflow(),false,'credential authorization page overflow');
    // Do not capture credentials/factor inputs, even synthetic ones.
    await dialog.getByRole('button',{name:'Authorize and save credentials'}).click();
+   const productionCard=page.getByRole('article',{name:'Merchant application MPA-22'});
+   await productionCard.getByRole('heading',{name:'Waiting for Super Admin'}).waitFor();
+   assert.equal(await productionCard.getByRole('button',{name:'Edit merchant details',exact:true}).count(),1);
+   assert.equal(await productionCard.getByRole('button',{name:'View application',exact:true}).count(),1);
+   await productionCard.getByText('Advanced verification details and audit history',{exact:true}).click();
    await page.getByText('Approval: PENDING APPROVAL',{exact:true}).waitFor({state:'attached'});
    await page.getByText('Production credential vault & history',{exact:true}).click();
    await page.getByRole('button',{name:'Replace production credentials'}).waitFor();
@@ -133,7 +143,9 @@ try{
    await dialog.getByLabel('Authenticator code').fill('123456');
    await dialog.getByRole('button',{name:'Authorize and resubmit for approval'}).click();
    await page.getByText('Corrected merchant label',{exact:true}).waitFor();
-   await page.getByText('Paybill 987655',{exact:true}).waitFor();
+   await productionCard.getByRole('button',{name:'View application',exact:true}).click();
+   await dialog.getByText('987655',{exact:true}).first().waitFor();
+   await dialog.getByRole('button',{name:'Close',exact:true}).click();
    assert.equal(await overflow(),false,'full amendment page overflow');
    // Production registration now has only two identification screens and one secure submission.
    if(width===320||width===1440){

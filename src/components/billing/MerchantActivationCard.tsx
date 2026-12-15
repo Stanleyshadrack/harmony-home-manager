@@ -9,11 +9,11 @@ import {Button} from '@/components/ui/button';
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from '@/components/ui/dialog';
 import {merchantJourney,type JourneyProgress,type JourneyMerchant,type Action} from './merchantJourneyState';
 type Merchant=JourneyMerchant&{id:number;displayName:string;businessName:string;accountType:string;receivingNumber:string;businessShortcode:string|null;propertyIds:number[]};
-export function MerchantActivationCard({merchant:m,credentialEnabled,onAction,children,propertyNames}:{merchant:Merchant;credentialEnabled:boolean;onAction:(action:Action)=>void;children:ReactNode;propertyNames:string[]}){
+export function MerchantActivationCard({merchant:m,credentialEnabled,onAction,children,propertyNames}:{merchant:Merchant;credentialEnabled:boolean;onAction:(action:Action,state?:string)=>void;children:ReactNode;propertyNames:string[]}){
  const {user}=useAuth();const [view,setView]=useState(false);
  const q=useQuery({queryKey:['merchant-application-progress',user?.id,m.id],queryFn:()=>apiRequest<never,JourneyProgress>({path:'/api/collections/step-up/'+m.id+'/application-progress',method:'GET',retry:false}),enabled:!!user?.id,retry:false,staleTime:15000,refetchInterval:30000});
  const j=merchantJourney(m,q.data,q.isError,credentialEnabled);
- const run=(a:Action)=>{if(a==='VIEW')setView(true);else if(a==='REFRESH')void q.refetch();else onAction(a);};
+ const run=(a:Action)=>{if(a==='VIEW')setView(true);else if(a==='REFRESH')void q.refetch();else onAction(a,j.state);};
  const title=m.displayName||('M-Pesa '+(m.accountType==='TILL'?'Business Till':'Paybill'));
  return <article className="min-w-0 space-y-5 rounded-2xl border bg-card p-4 text-card-foreground shadow-sm sm:p-5" aria-label={'Merchant application MPA-'+m.id}>
  <header className="flex flex-wrap items-start gap-3"><div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-muted dark:bg-background"><Store className="h-6 w-6"/></div><div className="min-w-0 flex-1"><h3 className="break-words text-lg font-semibold leading-tight">{title}</h3><p className="mt-1 text-sm text-muted-foreground">Merchant application · MPA-{m.id}</p></div><span className={'rounded-full px-2 py-1 text-xs font-medium '+(j.state==='ACTIVE'?'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400':j.state==='REJECTED'||j.state==='SUSPENDED'||j.state==='EMERGENCY_HOLD'?'bg-red-500/15 text-red-700 dark:text-red-400':j.badge==='Under review'||j.badge==='Action required'?'bg-amber-500/15 text-amber-800 dark:text-amber-400':'bg-muted text-muted-foreground')}>{q.isPending?'Checking status':j.badge}</span></header>
