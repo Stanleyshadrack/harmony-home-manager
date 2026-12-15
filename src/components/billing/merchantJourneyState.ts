@@ -1,0 +1,47 @@
+export type JourneyProgress={status:string;ownershipStatus:string;ownershipVerified:boolean;credentialApproved:boolean;propertyScopeValid:boolean;oauthOutcome:string;oauthVerified:boolean;eligibilityCurrent:boolean;productionActivationEnabled:boolean;emergencyReviewClear?:boolean;amendmentAllowed?:boolean;amendmentBlockReason?:string;recoveryReady?:boolean;activationApprovalStatus?:string;providerEvidenceStatus?:string;selectedDestinationCount?:number;enabledDestinationCount?:number;pendingDestinationCount?:number;selectableDestinationCount?:number};
+export type JourneyMerchant={status:string;ownershipStatus?:string;credentialApprovalStatus?:string;credentialsConfigured:boolean};
+export type Action='COMPLETE'|'EDIT'|'CREDENTIALS'|'LIFECYCLE'|'VIEW'|'OWNERSHIP'|'REFRESH';
+type Phase='Complete'|'In progress'|'Pending'|'Action required'|'On hold'|'Rejected'|'Suspended'|'Not checked';
+type Journey={state:string;badge:string;heading:string;description:string;phases:[Phase,Phase,Phase];action:Action;label:string;secondary?:string};
+export function merchantJourney(m:JourneyMerchant,p:JourneyProgress|undefined,unavailable:boolean,credentialEnabled:boolean):Journey{
+ const make=(state:string,badge:string,heading:string,description:string,phase:number,action:Action,label:string,secondary='View application'):Journey=>({state,badge,heading,description,phases:[0,1,2].map(i=>i<phase?'Complete':i===phase?'In progress':'Pending') as Journey['phases'],action,label,secondary:action==='VIEW'||action==='REFRESH'?undefined:secondary});
+ const waiting=(heading:string,description:string,state='UNDER_REVIEW')=>make(state,'Under review',heading,description,1,p?.amendmentAllowed?'EDIT':'VIEW',p?.amendmentAllowed?'Edit merchant details':'View application');
+ if(unavailable||!p)return {...make('STATUS_UNAVAILABLE','Status unavailable','Unable to check your application','Refresh the application before attempting another action.',0,'REFRESH','Refresh status'),phases:['Not checked','Not checked','Not checked']};
+ if(p.emergencyReviewClear===false)return {...make('EMERGENCY_HOLD','Security hold','Security review required','An independent security review is outstanding. Activation cannot continue until it is resolved.',1,'LIFECYCLE','View security notice'),phases:['Complete','On hold','Pending']};
+ if(p.status==='SUSPENDED'){
+  const recovery=p.recoveryReady?'RECOVERY_APPROVED':p.activationApprovalStatus==='PENDING_APPROVAL'?'RECOVERY_PENDING':'SUSPENDED';
+  return {...make(recovery,recovery==='RECOVERY_APPROVED'?'Recovery approved':recovery==='RECOVERY_PENDING'?'Recovery pending':'Suspended',recovery==='RECOVERY_APPROVED'?'Merchant recovery approved':recovery==='RECOVERY_PENDING'?'Waiting for recovery approval':'Merchant temporarily suspended',recovery==='RECOVERY_APPROVED'?'Your administrator must complete the authorized return to verification. Collections remain disabled.':recovery==='RECOVERY_PENDING'?'Your recovery request is awaiting independent review. Collections remain disabled.':'Collections through this merchant are on hold. Review the suspension reason and follow the authorized recovery process.',1,'LIFECYCLE','View recovery steps','View suspension reason'),phases:['Complete','On hold','Suspended']};
+ }
+ if(p.status==='FAILED')return {...make('REJECTED','Rejected','Application not approved','Review the decision and contact your administrator for guidance.',0,'OWNERSHIP','View rejection reason'),phases:['Rejected','Pending','Pending']};
+ if(p.status==='DRAFT'){
+  const correction=p.ownershipStatus==='CHANGES_REQUIRED';
+  return make(correction?'CHANGES_REQUIRED':'DRAFT',correction?'Action required':'Draft',correction?'Update your application':'Complete your application',correction?'Your reviewer requested additional information. Review the feedback, correct your details and resubmit.':'Complete your merchant information and supporting documents to submit your application.',0,correction?'OWNERSHIP':'COMPLETE',correction?'Fix application':'Complete application',correction?'View review notes':'View application');
+ }
+ if(p.propertyScopeValid!==true)return make('PROPERTY_SCOPE_INVALID','Action required','Review assigned properties','The current property assignments require administrator review before activation can continue.',1,'VIEW','View application');
+ if(p.status==='ACTIVE'&&p.productionActivationEnabled&&Number(p.enabledDestinationCount)>0)return make('ACTIVE','Active','Your M-Pesa account is active','Tenant payments can be collected through approved and enabled property destinations.',3,'LIFECYCLE','Manage merchant');
+ if(p.status!=='PENDING_VERIFICATION'&&p.status!=='ACTIVE')return make('STATUS_UNAVAILABLE','Status unavailable','Review merchant status','Refresh your application or contact your administrator.',1,'REFRESH','Refresh status');
+ if(p.ownershipStatus==='UNDER_REVIEW')return waiting('Waiting for Super Admin','Your application has been submitted. No further action is required from you at this stage unless a correction is requested.');
+ if(!p.ownershipVerified)return make('OWNERSHIP_REQUIRED','Action required','Review ownership information','Review your current ownership status before continuing.',1,'OWNERSHIP','View ownership review');
+ if(!p.credentialApproved){
+  if(m.credentialApprovalStatus==='PENDING_APPROVAL'||m.credentialApprovalStatus==='STAGED_PENDING_OWNERSHIP')return waiting('Waiting for Super Admin','Your credentials have been submitted securely and are awaiting independent approval.');
+  if(!credentialEnabled)return make('RELEASE_PENDING','Release pending','Credential submission unavailable','Your administrator must enable secure credential submission before you can continue.',1,'VIEW','View application');
+  const rejected=m.credentialApprovalStatus==='REJECTED';
+  return make(rejected?'CREDENTIALS_REJECTED':'CREDENTIALS_REQUIRED','Action required',rejected?'Correct your credentials':'Connect your M-Pesa account',rejected?'Your current credential submission was not approved. Review the feedback and update your credentials securely.':'Your ownership details have been verified. Submit your production credentials securely to continue.',1,'CREDENTIALS',rejected?'Correct credentials':'Connect production credentials');
+ }
+ if(!p.oauthVerified){
+  if(p.oauthOutcome==='IN_PROGRESS')return make('CONNECTION_CHECKING','Verifying','Checking your M-Pesa connection','We are checking your approved credentials with Safaricom. No payment will be initiated.',1,'VIEW','View application');
+  const failed=!['NOT_TESTED','SUPERSEDED'].includes(p.oauthOutcome);
+  return make(failed?'CONNECTION_FAILED':'CONNECTION_REQUIRED',failed?'Connection failed':'Action required',failed?'Unable to verify your connection':'Verify your M-Pesa connection',failed?'Review the error details and follow the suggested correction.':'Your merchant credentials have been approved. Verify the Safaricom connection to continue.',1,'LIFECYCLE',failed?'Retry verification':'Verify connection');
+ }
+ if(!p.eligibilityCurrent){
+  if(p.providerEvidenceStatus==='PENDING_REVIEW')return waiting('Waiting for merchant confirmation','Your provider confirmation has been submitted and is awaiting independent verification.','PROVIDER_REVIEW_PENDING');
+  const correction=!!p.providerEvidenceStatus&&p.providerEvidenceStatus!=='NOT_SUBMITTED';
+  return make(correction?'PROVIDER_CORRECTION_REQUIRED':'PROVIDER_CONFIRMATION_REQUIRED','Action required',correction?'Update your merchant confirmation':'Confirm your merchant details',correction?'Your previous confirmation is rejected, expired or no longer current. Follow the verification guidance.':'Provide your genuine Safaricom confirmation reference and confirm the registered merchant details.',1,'LIFECYCLE',correction?'Update confirmation':'Confirm merchant details');
+ }
+ if(p.activationApprovalStatus==='PENDING_APPROVAL')return make('ACTIVATION_PENDING','Under review','Waiting for activation approval','Your activation request has been submitted. The Super Admin must independently approve it.',2,'VIEW','View application');
+ if(p.activationApprovalStatus==='REJECTED')return make('ACTIVATION_REJECTED','Action required','Review your activation decision','Your activation request was not approved. Review the decision before requesting further authorization.',2,'LIFECYCLE','View activation decision');
+ if(p.activationApprovalStatus!=='APPROVED')return make('READY_FOR_ACTIVATION','Ready for activation','Activate your M-Pesa account','Verification is complete. Continue to authorize activation and confirm your payment destinations.',2,'LIFECYCLE','Continue activation');
+ if(Number(p.pendingDestinationCount)>0)return make('DEFAULT_APPROVAL_PENDING','Under review','Waiting for payment destination approval','Your proposed payment destinations are awaiting independent approval. Existing payment instructions remain unchanged.',2,'LIFECYCLE','View payment destinations');
+ if(!p.selectedDestinationCount||Number(p.selectableDestinationCount)>0)return make('DEFAULT_DESTINATION_REQUIRED','Action required','Select your payment destinations','Select the properties for which this merchant should be the default payment account.',2,'LIFECYCLE','Select payment destinations');
+ return make('RELEASE_PENDING','Release pending','Final activation checks','Your required approvals are recorded. Collections remain disabled until all production release requirements are satisfied.',2,'LIFECYCLE','View activation status');
+}
