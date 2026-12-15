@@ -26,10 +26,13 @@ try{
    if(p==='/api/collections/merchants/options')return route.fulfill({json:{properties,productionActivationEnabled:false,productionCredentialSubmissionEnabled:true}});
    if(p==='/api/collections/merchants'&&route.request().method()==='GET')return route.fulfill({json:{content:accounts,totalElements:accounts.length}});
    if(p==='/api/collections/merchants'&&route.request().method()==='POST'){
-    const r=route.request().postDataJSON();assert.equal(r.integrationMode,'MANUAL');assert.equal(r.environment,'MANUAL');assert.deepEqual(r.propertyIds,[11,12]);assert.equal('consumerSecret' in r,false);
+    const r=route.request().postDataJSON();if(r.environment==='PRODUCTION'){assert.equal(r.integrationMode,'DARAJA');assert.equal(r.businessShortcode,'887766');assert.deepEqual(r.propertyIds,[13]);assert.equal('consumerSecret' in r,false);const m={...r,id:23,status:'DRAFT',ownershipStatus:'NOT_SUBMITTED',credentialsConfigured:false};accounts.push(m);return route.fulfill({json:m});}assert.equal(r.integrationMode,'MANUAL');assert.equal(r.environment,'MANUAL');assert.deepEqual(r.propertyIds,[11,12]);assert.equal('consumerSecret' in r,false);
     const m={...r,id:21,status:'DRAFT',credentialsConfigured:false};accounts.push(m);properties.filter(p=>r.propertyIds.includes(p.id)).forEach(p=>p.merchant_id=21);return route.fulfill({json:m});
    }
    if(p==='/api/collections/step-up/approvals')return route.fulfill({json:[{request_id:'a0000000-0000-4000-8000-000000000031',merchant_id:22,landlord_id:11,company_id:10,maker_user_id:91,ownership_round:1,credential_version:1,created_at:'2026-12-09T00:00:00Z',business_name:'Example verified business',account_type:'PAYBILL',receiving_number:'987654',approval_status:'PENDING_APPROVAL'}]});
+   if(p==='/api/collections/ownership/23')return route.fulfill({json:{ownershipStatus:'NOT_SUBMITTED',reviewRound:0,evidence:[],reviews:[]}});
+   if(p==='/api/collections/step-up/23/begin'&&route.request().method()==='POST'){const body=route.request().postDataJSON();assert.equal(body.purpose,'APPLICATION_SUBMISSION');assert.equal(body.method,'TOTP');return route.fulfill({json:{challengeId:'a0000000-0000-4000-8000-000000000024',method:'TOTP',optionsJson:null,expiresInSeconds:180}});}
+   if(p==='/api/collections/step-up/23/application-submission'&&route.request().method()==='POST'){const body=route.request().postDataJSON();assert.equal(body.proof.challengeId,'a0000000-0000-4000-8000-000000000024');assert.equal(body.proof.totp,'123456');assert.equal(body.evidence.length,1);assert.equal(body.evidence[0].kind,'MERCHANT_CONFIRMATION');assert.equal(body.declarationAccepted,true);const m=accounts.find(m=>m.id===23);Object.assign(m,{status:'PENDING_VERIFICATION',ownershipStatus:'UNDER_REVIEW',credentialsConfigured:true,credentialApprovalStatus:'STAGED_PENDING_OWNERSHIP'});return route.fulfill({json:m});}
    if(p==='/api/collections/step-up/22/begin'&&route.request().method()==='POST'){
     const body=route.request().postDataJSON();
     if(body.purpose==='APPLICATION_AMENDMENT'){
@@ -101,6 +104,8 @@ try{
    assert.equal(await overflow(),false,'credential authorization page overflow');
    // Do not capture credentials/factor inputs, even synthetic ones.
    await dialog.getByRole('button',{name:'Authorize and save credentials'}).click();
+   await page.getByText('Approval: PENDING APPROVAL',{exact:true}).waitFor({state:'attached'});
+   await page.getByText('Production credential vault & history',{exact:true}).click();
    await page.getByRole('button',{name:'Replace production credentials'}).waitFor();
    await page.getByText('Approval: PENDING APPROVAL',{exact:true}).waitFor();
    await page.getByRole('button',{name:'Approval history',exact:true}).click();
@@ -130,6 +135,32 @@ try{
    await page.getByText('Corrected merchant label',{exact:true}).waitFor();
    await page.getByText('Paybill 987655',{exact:true}).waitFor();
    assert.equal(await overflow(),false,'full amendment page overflow');
+   // Production registration now has only two identification screens and one secure submission.
+   if(width===320||width===1440){
+    await page.getByRole('button',{name:'Connect M-Pesa',exact:true}).click();
+    await dialog.getByLabel('Display name').fill('Short journey merchant');
+    await dialog.getByLabel('Registered business name').fill('Short journey business');
+    await dialog.getByLabel('Integration mode').selectOption('DARAJA');
+    await dialog.getByLabel('Paybill number',{exact:true}).fill('887766');
+    await dialog.getByLabel('Approved business shortcode').fill('887766');
+    await dialog.getByLabel('Environment',{exact:true}).selectOption('PRODUCTION');
+    await dialog.getByRole('button',{name:'Continue',exact:true}).click();
+    await dialog.getByRole('checkbox',{name:'Example Property'}).check();
+    await dialog.getByRole('button',{name:'Continue to evidence & authorization'}).click();
+    await dialog.getByRole('heading',{name:'Evidence, credentials & authorization'}).waitFor();
+    await dialog.getByLabel('Merchant confirmation',{exact:true}).setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/hI0AAAAASUVORK5CYII=','base64')});
+    await dialog.getByLabel('Consumer Key',{exact:true}).fill('synthetic-key');
+    await dialog.getByLabel('Consumer Secret',{exact:true}).fill('synthetic-secret');
+    await dialog.getByLabel('STK passkey',{exact:true}).fill('synthetic-pass');
+    await dialog.getByRole('checkbox',{name:/I confirm that the details are correct/}).check();
+    await dialog.getByLabel('Verification method').selectOption('TOTP');
+    await dialog.getByLabel('Current Harmony password').fill('synthetic-password');
+    await dialog.getByLabel('Authenticator code').fill('123456');
+    await dialog.getByRole('button',{name:'Authorize and submit application'}).click();
+    await dialog.waitFor({state:'hidden'});
+    await page.getByText('Short journey merchant',{exact:true}).waitFor();
+    assert.equal(accounts.find(m=>m.id===23).ownershipStatus,'UNDER_REVIEW');
+   }
    console.log('PASS',width,theme);
   }catch(e){await page.screenshot({path:'collections-qa-screenshots/failure-'+width+'-'+theme+'.png'});console.log('Failure route:',new URL(page.url()).pathname);throw e;}
   finally{await context.close();}
