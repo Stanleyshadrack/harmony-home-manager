@@ -7,10 +7,11 @@ import {Label} from '@/components/ui/label';
 import {ShieldCheck,KeyRound} from 'lucide-react';
 export const merchantStepUpEnabled=process.env.NEXT_PUBLIC_COLLECTIONS_STEP_UP_ENABLED==='true';
 export type SensitiveProof={challengeId:string;response?:string;password?:string;totp?:string};
-export type SensitivePurpose='PRODUCTION_CREDENTIALS'|'OWNERSHIP_DECISION'|'CREDENTIAL_APPROVAL'|'MERCHANT_SUSPENSION'|'ACTIVATION_REQUEST'|'ACTIVATION_DECISION'|'ELIGIBILITY_SUBMISSION'|'ELIGIBILITY_DECISION'|'APPLICATION_SUBMISSION'|'APPLICATION_REVIEW'|'RECOVERY_RESUME'|'DEFAULT_REQUEST'|'DEFAULT_DECISION'|'APPLICATION_AMENDMENT';
+export type SensitivePurpose='PRODUCTION_CREDENTIALS'|'OWNERSHIP_DECISION'|'CREDENTIAL_APPROVAL'|'MERCHANT_SUSPENSION'|'ACTIVATION_REQUEST'|'ACTIVATION_DECISION'|'ELIGIBILITY_SUBMISSION'|'ELIGIBILITY_DECISION'|'APPLICATION_SUBMISSION'|'APPLICATION_REVIEW'|'RECOVERY_RESUME'|'DEFAULT_REQUEST'|'DEFAULT_DECISION'|'APPLICATION_AMENDMENT'|'ACTIVATION_PLAN';
 export type MerchantAmendmentDetails={displayName:string;businessName:string;accountType:string;receivingNumber:string;businessShortcode:string;storeNumber:string|null;headOfficeNumber:string|null;referenceStrategy:string;manualAccountReference:string|null;description:string|null;propertyIds:number[]};
+export type ActivationPlan={propertyIds:number[];reason:string};
 type Options={challengeId:string;method:'PASSKEY'|'TOTP';optionsJson:string|null;expiresInSeconds:number};
-export function MerchantStepUp({merchantId,purpose,propertyId,routeRequestId,proposedShortcode,proposedDetails,disabled,onAuthorize,onBusy,label}:{merchantId:number;purpose:SensitivePurpose;propertyId?:number;routeRequestId?:string;proposedShortcode?:string;proposedDetails?:MerchantAmendmentDetails;disabled?:boolean;onAuthorize:(proof:SensitiveProof)=>Promise<void>;onBusy?:(busy:boolean)=>void;label:string}){
+export function MerchantStepUp({merchantId,purpose,propertyId,routeRequestId,proposedShortcode,proposedDetails,activationPlan,disabled,onAuthorize,onBusy,label}:{merchantId:number;purpose:SensitivePurpose;propertyId?:number;routeRequestId?:string;proposedShortcode?:string;proposedDetails?:MerchantAmendmentDetails;activationPlan?:ActivationPlan;disabled?:boolean;onAuthorize:(proof:SensitiveProof)=>Promise<void>;onBusy?:(busy:boolean)=>void;label:string}){
  const [method,setMethod]=useState<'PASSKEY'|'TOTP'>('PASSKEY'),[password,setPassword]=useState(''),[totp,setTotp]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const lock=useRef(false),active=useRef(true);
  useEffect(()=>{active.current=true;return()=>{active.current=false;}},[]);
@@ -18,7 +19,7 @@ export function MerchantStepUp({merchantId,purpose,propertyId,routeRequestId,pro
   if(lock.current||disabled||!merchantStepUpEnabled)return;
   lock.current=true;setBusy(true);onBusy?.(true);setError('');
   try{
-   const opt=await apiRequest<{purpose:SensitivePurpose;method:string;propertyId?:number;routeRequestId?:string;proposedShortcode?:string;proposedDetails?:MerchantAmendmentDetails},Options>({path:'/api/collections/step-up/'+merchantId+'/begin',method:'POST',body:{purpose,method,propertyId,routeRequestId,proposedShortcode,proposedDetails},retry:false});
+   const opt=await apiRequest<{purpose:SensitivePurpose;method:string;propertyId?:number;routeRequestId?:string;proposedShortcode?:string;proposedDetails?:MerchantAmendmentDetails;activationPlan?:ActivationPlan},Options>({path:'/api/collections/step-up/'+merchantId+'/begin',method:'POST',body:{purpose,method,propertyId,routeRequestId,proposedShortcode,proposedDetails,activationPlan},retry:false});
    if(opt.method!==method||!opt.challengeId)throw Error('Authorization unavailable');
    let proof:SensitiveProof;
    if(method==='PASSKEY'){
