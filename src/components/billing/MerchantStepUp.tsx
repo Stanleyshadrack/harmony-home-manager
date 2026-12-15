@@ -30,6 +30,12 @@ export function MerchantStepUp({merchantId,purpose,propertyId,routeRequestId,pro
   }catch(e){if(active.current){
     const message=e instanceof Error?e.message:'';
     const guidance:Record<string,string>={
+      AMENDMENT_NOT_PENDING:'This application is no longer awaiting ownership or credential approval. Reopen it and check its current status.',
+      AMENDMENT_SELECTED_ROUTE:'This merchant is a selected payment destination. Use the controlled payment-route workflow before editing it.',
+      AMENDMENT_PREVIOUSLY_ACTIVE:'This merchant was previously active. Contact the Super Admin to use controlled recovery.',
+      AMENDMENT_EMERGENCY_HOLD:'An emergency security review is outstanding. The Super Admin must resolve it before an amendment.',
+      AMENDMENT_RECOVERY_REQUIRED:'A previous suspension has not been cleared through the authorized return-to-verification workflow. Contact the Super Admin.',
+      STEP_UP_RATE_LIMIT:'Wait at least ten seconds before requesting another authorization.',
       STEP_UP_ACCOUNT_NOT_READY:'Your Harmony account is not ready for sensitive changes. Check email verification, onboarding and password setup; sign in again. Contact your administrator if the issue persists.',
       STEP_UP_PASSKEY_NOT_ENROLLED:'No registered Harmony passkey was found. Enroll a passkey in account Settings or use your enrolled authenticator.',
       STEP_UP_PASSKEY_UNAVAILABLE:'The passkey service is currently unavailable. Use your enrolled authenticator or retry later.',
@@ -37,7 +43,7 @@ export function MerchantStepUp({merchantId,purpose,propertyId,routeRequestId,pro
       STEP_UP_AUTHENTICATOR_NOT_ENROLLED:'No enrolled Harmony authenticator was found. Set up an authenticator in account Settings or use a registered passkey.'
     };
     const code=Object.keys(guidance).find(k=>message.includes(k));
-    setError(code?guidance[code]:message.includes('[HTTP 409]')?'Authorization request could not proceed. Refresh merchant status and retry after ten seconds.': 'Authorization was not completed. Verify your enrolled factor and current session, then retry after ten seconds. If the issue persists, contact your administrator.');
+    setError(code?guidance[code]:message.includes('[HTTP 409]')?'The server rejected the current application state. Reopen merchant details and check its approval and recovery status. If this persists, contact the Super Admin.': 'Authorization was not completed. Verify your enrolled factor and current session, then retry after ten seconds. If the issue persists, contact your administrator.');
    }}
   finally{lock.current=false;if(active.current){setPassword('');setTotp('');setBusy(false);onBusy?.(false);}}
  }
