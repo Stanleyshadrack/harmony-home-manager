@@ -7,7 +7,7 @@ import {Label} from '@/components/ui/label';
 import {ShieldCheck,KeyRound} from 'lucide-react';
 export const merchantStepUpEnabled=process.env.NEXT_PUBLIC_COLLECTIONS_STEP_UP_ENABLED==='true';
 export type SensitiveProof={challengeId:string;response?:string;password?:string;totp?:string};
-export type SensitivePurpose='PRODUCTION_CREDENTIALS'|'OWNERSHIP_DECISION'|'CREDENTIAL_APPROVAL'|'MERCHANT_SUSPENSION'|'ACTIVATION_REQUEST'|'ACTIVATION_DECISION'|'ELIGIBILITY_SUBMISSION'|'ELIGIBILITY_DECISION'|'APPLICATION_SUBMISSION'|'APPLICATION_REVIEW'|'RECOVERY_RESUME'|'DEFAULT_REQUEST'|'DEFAULT_DECISION'|'APPLICATION_AMENDMENT'|'ACTIVATION_PLAN'|'FINAL_ACTIVATION_DECISION';
+export type SensitivePurpose='PRODUCTION_CREDENTIALS'|'OWNERSHIP_DECISION'|'CREDENTIAL_APPROVAL'|'MERCHANT_SUSPENSION'|'ACTIVATION_REQUEST'|'ACTIVATION_DECISION'|'ELIGIBILITY_SUBMISSION'|'ELIGIBILITY_DECISION'|'APPLICATION_SUBMISSION'|'APPLICATION_REVIEW'|'RECOVERY_RESUME'|'DEFAULT_REQUEST'|'DEFAULT_DECISION'|'APPLICATION_AMENDMENT'|'ACTIVATION_PLAN'|'FINAL_ACTIVATION_DECISION'|'INVOICE_RECOVERY_REQUEST'|'INVOICE_RECOVERY_APPROVAL';
 export type MerchantAmendmentDetails={displayName:string;businessName:string;accountType:string;receivingNumber:string;businessShortcode:string;storeNumber:string|null;headOfficeNumber:string|null;referenceStrategy:string;manualAccountReference:string|null;description:string|null;propertyIds:number[]};
 export type ActivationPlan={propertyIds:number[];reason:string};
 export type FinalReview={requestId:string;decision:string;reason:string};
