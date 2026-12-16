@@ -7,7 +7,7 @@ import {Label} from '@/components/ui/label';
 import {ShieldCheck,KeyRound} from 'lucide-react';
 export const merchantStepUpEnabled=process.env.NEXT_PUBLIC_COLLECTIONS_STEP_UP_ENABLED==='true';
 export type SensitiveProof={challengeId:string;response?:string;password?:string;totp?:string};
-export type SensitivePurpose='PRODUCTION_CREDENTIALS'|'OWNERSHIP_DECISION'|'CREDENTIAL_APPROVAL'|'MERCHANT_SUSPENSION'|'ACTIVATION_REQUEST'|'ACTIVATION_DECISION'|'ELIGIBILITY_SUBMISSION'|'ELIGIBILITY_DECISION'|'APPLICATION_SUBMISSION'|'APPLICATION_REVIEW'|'RECOVERY_RESUME'|'DEFAULT_REQUEST'|'DEFAULT_DECISION'|'APPLICATION_AMENDMENT'|'ACTIVATION_PLAN'|'FINAL_ACTIVATION_DECISION'|'INVOICE_RECOVERY_REQUEST'|'INVOICE_RECOVERY_APPROVAL';
+export type SensitivePurpose='PRODUCTION_CREDENTIALS'|'OWNERSHIP_DECISION'|'CREDENTIAL_APPROVAL'|'MERCHANT_SUSPENSION'|'ACTIVATION_REQUEST'|'ACTIVATION_DECISION'|'ELIGIBILITY_SUBMISSION'|'ELIGIBILITY_DECISION'|'APPLICATION_SUBMISSION'|'APPLICATION_REVIEW'|'RECOVERY_RESUME'|'DEFAULT_REQUEST'|'DEFAULT_DECISION'|'APPLICATION_AMENDMENT'|'ACTIVATION_PLAN'|'FINAL_ACTIVATION_DECISION'|'INVOICE_RECOVERY_REQUEST'|'INVOICE_RECOVERY_APPROVAL'|'APPLICATION_REMOVAL';
 export type MerchantAmendmentDetails={displayName:string;businessName:string;accountType:string;receivingNumber:string;businessShortcode:string;storeNumber:string|null;headOfficeNumber:string|null;referenceStrategy:string;manualAccountReference:string|null;description:string|null;propertyIds:number[]};
 export type ActivationPlan={propertyIds:number[];reason:string};
 export type FinalReview={requestId:string;decision:string;reason:string};
@@ -37,6 +37,13 @@ export function MerchantStepUp({merchantId,purpose,propertyId,routeRequestId,pro
       AMENDMENT_PREVIOUSLY_ACTIVE:'This merchant was previously active. Contact the Super Admin to use controlled recovery.',
       AMENDMENT_EMERGENCY_HOLD:'An emergency security review is outstanding. The Super Admin must resolve it before an amendment.',
       AMENDMENT_RECOVERY_REQUIRED:'A previous suspension has not been cleared through the authorized return-to-verification workflow. Contact the Super Admin.',
+      REMOVAL_NOT_UNSUCCESSFUL:'This application no longer has a current unsuccessful verification. Refresh the merchant list.',
+      REMOVAL_PAYMENT_ROUTE_HISTORY:'This merchant has payment destination history. Contact the Super Admin for controlled retirement.',
+      REMOVAL_PAYMENT_HISTORY:'Payment history exists. Contact your administrator for controlled retirement.',
+      REMOVAL_PREVIOUSLY_ACTIVE:'Previously active merchants cannot be deleted through self-service.',
+      REMOVAL_SECURITY_HOLD:'An independent security review must be completed first.',
+      REMOVAL_ACTIVATION_REVIEW:'An activation authorization is recorded or pending. Contact your administrator.',
+      REMOVAL_CHECK_IN_PROGRESS:'A verification check is running. Refresh after it finishes.',
       STEP_UP_RATE_LIMIT:'Wait at least ten seconds before requesting another authorization.',
       STEP_UP_ACCOUNT_NOT_READY:'Your Harmony account is not ready for sensitive changes. Check email verification, onboarding and password setup; sign in again. Contact your administrator if the issue persists.',
       STEP_UP_PASSKEY_NOT_ENROLLED:'No registered Harmony passkey was found. Enroll a passkey in account Settings or use your enrolled authenticator.',

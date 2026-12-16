@@ -14,7 +14,7 @@ try{
   await context.addInitScript(({token,theme})=>{sessionStorage.setItem('accessToken',token);sessionStorage.setItem('refreshToken','mock-refresh');sessionStorage.setItem('apartment:tab-only-auth','true');localStorage.setItem('theme',theme);},{token,theme});
   const page=await context.newPage();
   const properties=[{id:11,name:'Heights',merchant_id:99,reserved_by_other_scope:false,registered_count:1,default_account_name:'Existing synthetic default'},{id:12,name:'LCM Apartments',merchant_id:null,reserved_by_other_scope:false},{id:13,name:'Example Property',merchant_id:null,reserved_by_other_scope:false}];
-  const accounts=[{id:22,displayName:'Synthetic production merchant',businessName:'Example verified business',accountType:'PAYBILL',receivingNumber:'987654',businessShortcode:'987654',storeNumber:null,headOfficeNumber:null,integrationMode:'DARAJA',environment:'PRODUCTION',referenceStrategy:'TENANT',status:'PENDING_VERIFICATION',credentialsConfigured:false,propertyIds:[13],ownershipStatus:'VERIFIED'},{id:24,displayName:'Draft deletion test',businessName:'Draft business',accountType:'PAYBILL',receivingNumber:'765432',businessShortcode:'765432',storeNumber:null,headOfficeNumber:null,integrationMode:'DARAJA',environment:'PRODUCTION',referenceStrategy:'INVOICE',status:'DRAFT',credentialsConfigured:false,propertyIds:[13],ownershipStatus:'NOT_SUBMITTED'}], evidence=[];let pendingAmendment;let removeCalls=0;
+  const accounts=[{id:22,displayName:'Synthetic production merchant',businessName:'Example verified business',accountType:'PAYBILL',receivingNumber:'987654',businessShortcode:'987654',storeNumber:null,headOfficeNumber:null,integrationMode:'DARAJA',environment:'PRODUCTION',referenceStrategy:'TENANT',status:'PENDING_VERIFICATION',credentialsConfigured:false,propertyIds:[13],ownershipStatus:'VERIFIED'},{id:24,displayName:'Draft deletion test',businessName:'Draft business',accountType:'PAYBILL',receivingNumber:'765432',businessShortcode:'765432',storeNumber:null,headOfficeNumber:null,integrationMode:'DARAJA',environment:'PRODUCTION',referenceStrategy:'INVOICE',status:'DRAFT',credentialsConfigured:false,propertyIds:[13],ownershipStatus:'NOT_SUBMITTED'},{id:25,displayName:'Failed connection deletion test',businessName:'Failed business',accountType:'PAYBILL',receivingNumber:'765433',businessShortcode:'765433',integrationMode:'DARAJA',environment:'PRODUCTION',referenceStrategy:'INVOICE',status:'PENDING_VERIFICATION',credentialsConfigured:true,credentialApprovalStatus:'APPROVED',propertyIds:[13],ownershipStatus:'VERIFIED'}], evidence=[];let pendingAmendment;let removeCalls=0;let failedRemoveCalls=0;
   await context.route('**/*',async route=>{
    const url=new URL(route.request().url());if(url.origin!==new URL(base).origin)return route.abort();
    const p=url.pathname;
@@ -26,10 +26,12 @@ try{
    if(/^\/api\/collections\/step-up\/\d+\/application-progress$/.test(p)){
     const id=Number(p.split('/')[4]);const m=accounts.find(m=>m.id===id);
     if(!m)return route.fulfill({status:404,json:{}});
-    return route.fulfill({json:{status:m.status,ownershipStatus:m.ownershipStatus??'NOT_SUBMITTED',ownershipVerified:m.ownershipStatus==='VERIFIED',credentialApproved:false,propertyScopeValid:true,oauthOutcome:'NOT_TESTED',oauthVerified:false,eligibilityCurrent:false,productionActivationEnabled:false,emergencyReviewClear:true,amendmentAllowed:m.environment==='PRODUCTION'&&m.status==='PENDING_VERIFICATION'&&(m.ownershipStatus==='UNDER_REVIEW'||m.credentialApprovalStatus==='PENDING_APPROVAL'),activationApprovalStatus:'NOT_REQUESTED',providerEvidenceStatus:'NOT_SUBMITTED',selectedDestinationCount:0,enabledDestinationCount:0,pendingDestinationCount:0,selectableDestinationCount:0}});
+    return route.fulfill({json:{status:m.status,ownershipStatus:m.ownershipStatus??'NOT_SUBMITTED',ownershipVerified:m.ownershipStatus==='VERIFIED',credentialApproved:id===25,propertyScopeValid:true,oauthOutcome:id===25?'AUTH_REJECTED':'NOT_TESTED',unsuccessfulRemovalAllowed:id===25,oauthVerified:false,eligibilityCurrent:false,productionActivationEnabled:false,emergencyReviewClear:true,amendmentAllowed:m.environment==='PRODUCTION'&&m.status==='PENDING_VERIFICATION'&&(m.ownershipStatus==='UNDER_REVIEW'||m.credentialApprovalStatus==='PENDING_APPROVAL'),activationApprovalStatus:'NOT_REQUESTED',providerEvidenceStatus:'NOT_SUBMITTED',selectedDestinationCount:0,enabledDestinationCount:0,pendingDestinationCount:0,selectableDestinationCount:0}});
    }
    if(p==='/api/collections/merchants/options')return route.fulfill({json:{properties,productionActivationEnabled:false,productionCredentialSubmissionEnabled:true}});
    if(p==='/api/collections/merchants'&&route.request().method()==='GET')return route.fulfill({json:{content:accounts,totalElements:accounts.length}});
+   if(p==='/api/collections/step-up/25/begin'&&route.request().method()==='POST'){const body=route.request().postDataJSON();assert.equal(body.purpose,'APPLICATION_REMOVAL');assert.equal(body.method,'TOTP');return route.fulfill({json:{challengeId:'a0000000-0000-4000-8000-000000000025',method:'TOTP',optionsJson:null,expiresInSeconds:180}});}
+   if(p==='/api/collections/step-up/25/application-removal'&&route.request().method()==='POST'){const body=route.request().postDataJSON();assert.equal(body.confirmed,true);assert.equal(body.proof.challengeId,'a0000000-0000-4000-8000-000000000025');assert.equal(body.proof.totp,'123456');failedRemoveCalls++;accounts.splice(accounts.findIndex(m=>m.id===25),1);return route.fulfill({json:{removed:true,status:'RETIRED'}});}
    if(p==='/api/collections/merchants/24/remove'&&route.request().method()==='POST'){removeCalls++;const index=accounts.findIndex(m=>m.id===24&&m.status==='DRAFT');assert.ok(index>=0);accounts.splice(index,1);return route.fulfill({json:{removed:true}});}
    if(p==='/api/collections/merchants'&&route.request().method()==='POST'){
     const r=route.request().postDataJSON();if(r.environment==='PRODUCTION'){assert.equal(r.integrationMode,'DARAJA');assert.equal(r.businessShortcode,'887766');assert.deepEqual(r.propertyIds,[13]);assert.equal('consumerSecret' in r,false);const m={...r,id:23,status:'DRAFT',ownershipStatus:'NOT_SUBMITTED',credentialsConfigured:false};accounts.push(m);return route.fulfill({json:m});}assert.equal(r.integrationMode,'MANUAL');assert.equal(r.environment,'MANUAL');assert.deepEqual(r.propertyIds,[11,12]);assert.equal('consumerSecret' in r,false);
@@ -82,6 +84,18 @@ try{
    await deletion.getByRole('button',{name:'Delete application',exact:true}).click();
    await draftCard.waitFor({state:'detached'});
    assert.equal(removeCalls,1);
+   const failedCard=page.getByRole('article',{name:'Merchant application MPA-25'});
+   await failedCard.getByRole('button',{name:'Delete application',exact:true}).click();
+   await deletion.getByRole('button',{name:'Cancel',exact:true}).click();
+   assert.equal(failedRemoveCalls,0);
+   await failedCard.getByRole('button',{name:'Delete application',exact:true}).click();
+   await deletion.getByRole('checkbox').check();
+   await deletion.getByLabel('Verification method').selectOption('TOTP');
+   await deletion.getByLabel('Current Harmony password').fill('synthetic-password');
+   await deletion.getByLabel('Authenticator code').fill('123456');
+   await deletion.getByRole('button',{name:'Authorize deletion',exact:true}).click();
+   await failedCard.waitFor({state:'detached'});
+   assert.equal(failedRemoveCalls,1);
    assert.equal(await page.getByRole('article',{name:'Merchant application MPA-22'}).getByRole('button',{name:'Delete application',exact:true}).count(),0);
    await page.getByRole('button',{name:'Add account'}).click();
    const dialog=page.getByRole('dialog');
