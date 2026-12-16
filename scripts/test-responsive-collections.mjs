@@ -14,7 +14,7 @@ try{
   await context.addInitScript(({token,theme})=>{sessionStorage.setItem('accessToken',token);sessionStorage.setItem('refreshToken','mock-refresh');sessionStorage.setItem('apartment:tab-only-auth','true');localStorage.setItem('theme',theme);},{token,theme});
   const page=await context.newPage();
   const properties=[{id:11,name:'Heights',merchant_id:99,reserved_by_other_scope:false,registered_count:1,default_account_name:'Existing synthetic default'},{id:12,name:'LCM Apartments',merchant_id:null,reserved_by_other_scope:false},{id:13,name:'Example Property',merchant_id:null,reserved_by_other_scope:false}];
-  const accounts=[{id:22,displayName:'Synthetic production merchant',businessName:'Example verified business',accountType:'PAYBILL',receivingNumber:'987654',businessShortcode:'987654',storeNumber:null,headOfficeNumber:null,integrationMode:'DARAJA',environment:'PRODUCTION',referenceStrategy:'TENANT',status:'PENDING_VERIFICATION',credentialsConfigured:false,propertyIds:[13],ownershipStatus:'VERIFIED'}], evidence=[];let pendingAmendment;
+  const accounts=[{id:22,displayName:'Synthetic production merchant',businessName:'Example verified business',accountType:'PAYBILL',receivingNumber:'987654',businessShortcode:'987654',storeNumber:null,headOfficeNumber:null,integrationMode:'DARAJA',environment:'PRODUCTION',referenceStrategy:'TENANT',status:'PENDING_VERIFICATION',credentialsConfigured:false,propertyIds:[13],ownershipStatus:'VERIFIED'},{id:24,displayName:'Draft deletion test',businessName:'Draft business',accountType:'PAYBILL',receivingNumber:'765432',businessShortcode:'765432',storeNumber:null,headOfficeNumber:null,integrationMode:'DARAJA',environment:'PRODUCTION',referenceStrategy:'INVOICE',status:'DRAFT',credentialsConfigured:false,propertyIds:[13],ownershipStatus:'NOT_SUBMITTED'}], evidence=[];let pendingAmendment;let removeCalls=0;
   await context.route('**/*',async route=>{
    const url=new URL(route.request().url());if(url.origin!==new URL(base).origin)return route.abort();
    const p=url.pathname;
@@ -30,6 +30,7 @@ try{
    }
    if(p==='/api/collections/merchants/options')return route.fulfill({json:{properties,productionActivationEnabled:false,productionCredentialSubmissionEnabled:true}});
    if(p==='/api/collections/merchants'&&route.request().method()==='GET')return route.fulfill({json:{content:accounts,totalElements:accounts.length}});
+   if(p==='/api/collections/merchants/24/remove'&&route.request().method()==='POST'){removeCalls++;const index=accounts.findIndex(m=>m.id===24&&m.status==='DRAFT');assert.ok(index>=0);accounts.splice(index,1);return route.fulfill({json:{removed:true}});}
    if(p==='/api/collections/merchants'&&route.request().method()==='POST'){
     const r=route.request().postDataJSON();if(r.environment==='PRODUCTION'){assert.equal(r.integrationMode,'DARAJA');assert.equal(r.businessShortcode,'887766');assert.deepEqual(r.propertyIds,[13]);assert.equal('consumerSecret' in r,false);const m={...r,id:23,status:'DRAFT',ownershipStatus:'NOT_SUBMITTED',credentialsConfigured:false};accounts.push(m);return route.fulfill({json:m});}assert.equal(r.integrationMode,'MANUAL');assert.equal(r.environment,'MANUAL');assert.deepEqual(r.propertyIds,[11,12]);assert.equal('consumerSecret' in r,false);
     const m={...r,id:21,status:'DRAFT',credentialsConfigured:false};accounts.push(m);properties.filter(p=>r.propertyIds.includes(p.id)).forEach(p=>p.merchant_id=21);return route.fulfill({json:m});
@@ -71,6 +72,17 @@ try{
    await page.goto(base+'/settings');
    await page.getByRole('tab',{name:'Payment Integrations'}).click({timeout:30000});
    await page.getByRole('heading',{name:'M-Pesa collection accounts'}).waitFor();
+   const draftCard=page.getByRole('article',{name:'Merchant application MPA-24'});
+   await draftCard.getByRole('button',{name:'Delete application',exact:true}).click();
+   const deletion=page.getByRole('dialog',{name:'Delete application?'});
+   await deletion.getByText(/Draft deletion test/).waitFor();
+   await deletion.getByRole('button',{name:'Cancel',exact:true}).click();
+   assert.equal(removeCalls,0);
+   await draftCard.getByRole('button',{name:'Delete application',exact:true}).click();
+   await deletion.getByRole('button',{name:'Delete application',exact:true}).click();
+   await draftCard.waitFor({state:'detached'});
+   assert.equal(removeCalls,1);
+   assert.equal(await page.getByRole('article',{name:'Merchant application MPA-22'}).getByRole('button',{name:'Delete application',exact:true}).count(),0);
    await page.getByRole('button',{name:'Add account'}).click();
    const dialog=page.getByRole('dialog');
    await dialog.getByLabel('Display name').fill('Example merchant');
